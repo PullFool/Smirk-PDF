@@ -6,6 +6,9 @@ import SearchBar from './components/SearchBar.jsx';
 import Welcome from './components/Welcome.jsx';
 import PasswordPrompt from './components/PasswordPrompt.jsx';
 import { ExtractDialog, UnsavedDialog } from './components/Dialogs.jsx';
+import AnnotBar from './components/AnnotBar.jsx';
+import SignatureDialog from './components/SignatureDialog.jsx';
+import { addAnnot, hasAnnots, removeAnnot, replaceAnnot } from './annots.js';
 import { loadPdf, PasswordResponses } from './pdf.js';
 import { createTextCache } from './textcache.js';
 import { useSearch } from './useSearch.js';
@@ -15,7 +18,7 @@ import * as P from './pages.js';
 import { buildDocument, buildExtract, loadForWrite } from './save.js';
 import {
   baseName, dirName, folderDialog, freePath, launchFiles, onCloseRequest, onOpenFile, prefs, readPath, readPicked,
-  recent, saveDialog, setTitle, writeFile,
+  recent, saveDialog, setTitle, systemFont, writeFile,
 } from './platform.js';
 
 let docSeq = 0;
@@ -53,6 +56,14 @@ export default function App() {
   const [unsavedAsk, setUnsavedAsk] = useState(null);
   const [busy, setBusy] = useState('');
   const [recentFiles, setRecentFiles] = useState(() => recent.list());
+  // Annotating
+  const [annotBar, setAnnotBar] = useState(prefs.get('annotBar', true));
+  const [tool, setToolState] = useState('select');
+  const [style, setStyleState] = useState(() => ({ color: '#000000', highlight: '#ffeb3b', size: 12, width: 2, ...prefs.get('annotStyle', {}) }));
+  const [annSel, setAnnSel] = useState(null);   // { entryId, annotId }
+  const [editing, setEditing] = useState(null); // text being typed: { entryId, annot, isNew }
+  const [signature, setSignature] = useState(null); // { src, aspect } placed by the signature tool
+  const [sigAsk, setSigAsk] = useState(false);
   const viewer = useRef(null);
   const fileInput = useRef(null);
   const insertInput = useRef(null);
@@ -74,7 +85,7 @@ export default function App() {
 
   // Latest values for callbacks that outlive a render (dialogs, window close).
   const live = useRef({});
-  live.current = { file, hist, view, dirty, page, selected };
+  live.current = { file, hist, view, dirty, page, selected, editing };
 
   const search = useSearch(view, searchOpen ? query : '');
   const curPage = view ? Math.min(page, view.entries.length - 1) : 0;
@@ -102,11 +113,14 @@ export default function App() {
     try {
       const pdf = await task.promise;
       const sizes = [];
+      const infos = []; // what entryViewport needs to place marks without loading the page again
       for (let i = 1; i <= pdf.numPages; i++) {
-        const v = (await pdf.getPage(i)).getViewport({ scale: 1 });
+        const page = await pdf.getPage(i);
+        const v = page.getViewport({ scale: 1 });
         sizes.push({ w: v.width, h: v.height });
+        infos.push({ view: page.view, rotate: page.rotate, userUnit: page.userUnit });
       }
-      return { ...src, pdf, sizes, getText: createTextCache(pdf) };
+      return { ...src, pdf, sizes, infos, getText: createTextCache(pdf) };
     } catch (e) {
       if (cancelled) return null;
       throw e;
@@ -130,6 +144,7 @@ export default function App() {
     setSelected(new Set());
     setQuery('');
     setSearchOpen(false);
+    setAnnSel(null); setEditing(null); setToolState('select');
     if (source.path) { recent.add(source.path); setRecentFiles(recent.list()); }
   }, []);
 
@@ -265,6 +280,75 @@ export default function App() {
     edit((l) => P.move(l, ids, before));
   };
 
+  // ---- annotations ------------------------------------------------------------
+  const selectedAnnot = useMemo(() => {
+    if (!annSel || !view) return null;
+    return view.entries.find((e) => e.id === annSel.entryId)?.annots?.find((a) => a.id === annSel.annotId) ?? null;
+  }, [annSel, view]);
+
+  const setTool = useCallback((t) => {
+    setToolState(t);
+    if (t !== 'select') setAnnSel(null);
+  }, []);
+
+  const removeSelectedAnnot = () => {
+    if (!selectedAnnot) return;
+    edit((l) => removeAnnot(l, annSel.entryId, selectedAnnot.id));
+    setAnnSel(null);
+  };
+
+  // Colour and size: for the next mark, and for the selected one if there is one.
+  const setStyle = (patch) => {
+    setStyleState((s) => { const n = { ...s, ...patch }; prefs.set('annotStyle', n); return n; });
+    const a = selectedAnnot;
+    if (tool !== 'select' || !a) return;
+    const next = { ...a };
+    if (a.type === 'highlight') { if (patch.highlight) next.color = patch.highlight; }
+    else {
+      if (patch.color && a.type !== 'image') next.color = patch.color;
+      if (patch.size && a.type === 'text') next.size = patch.size;
+      if (patch.width && a.width !== undefined) next.width = patch.width;
+    }
+    if (JSON.stringify(next) !== JSON.stringify(a)) edit((l) => replaceAnnot(l, annSel.entryId, next));
+  };
+
+  const ann = useMemo(() => ({
+    tool, style, signature,
+    selected: annSel,
+    editing,
+    select: (entryId, annotId) => setAnnSel({ entryId, annotId }),
+    add: async (entryId, a, { keepTool } = {}) => {
+      if (!(await edit((l) => addAnnot(l, entryId, a)))) return;
+      if (!keepTool) { setToolState('select'); setAnnSel({ entryId, annotId: a.id }); }
+    },
+    replace: (entryId, a) => edit((l) => replaceAnnot(l, entryId, a)),
+    startText: async (entryId, annot, isNew) => {
+      if (!(await ensureWritable())) return;
+      setAnnSel(null);
+      setEditing({ entryId, annot, isNew });
+    },
+    commitText: (raw) => {
+      const { entryId, annot, isNew } = live.current.editing;
+      setEditing(null);
+      const text = raw.replace(/\s+$/, '');
+      if (!text.trim()) {
+        if (!isNew) edit((l) => removeAnnot(l, entryId, annot.id)); // emptied: remove it
+        return;
+      }
+      if (isNew) edit((l) => addAnnot(l, entryId, { ...annot, text }));
+      else if (text !== annot.text) edit((l) => replaceAnnot(l, entryId, { ...annot, text }));
+      setToolState('select');
+      setAnnSel({ entryId, annotId: annot.id });
+    },
+    cancelText: () => setEditing(null),
+  }), [tool, style, signature, annSel, editing, edit, ensureWritable]);
+
+  const toggleAnnotBar = () => setAnnotBar((on) => {
+    prefs.set('annotBar', !on);
+    if (on) setTool('select');
+    return !on;
+  });
+
   // ---- saving -----------------------------------------------------------------
   /** Writes the document to path p. Returns true when saved. */
   const writeTo = useCallback(async (p) => {
@@ -272,7 +356,7 @@ export default function App() {
     if (!(await ensureWritable())) return false;
     setBusy('Saving…');
     try {
-      writeFile(p, await buildDocument(f.sources, h.entries));
+      writeFile(p, await buildDocument(f.sources, h.entries, { fontBytes: systemFont() }));
       // The page list still points at the original files' bytes (kept in memory), so
       // saving again later rebuilds from those and stays correct.
       setFile((cur) => ({ ...cur, path: p, name: baseName(p) }));
@@ -305,14 +389,14 @@ export default function App() {
         const p = await saveDialog(`${stem(f.name)} (pages ${P.formatRange(positions)}).pdf`, dir);
         if (!p) return;
         setBusy('Extracting…');
-        writeFile(p, await buildExtract(f.sources, positions.map((i) => v.entries[i])));
+        writeFile(p, await buildExtract(f.sources, positions.map((i) => v.entries[i]), { fontBytes: systemFont() }));
         setNotice(`Saved ${positions.length} page${positions.length === 1 ? '' : 's'} to ${baseName(p)}.`);
       } else {
         const folder = await folderDialog(dir);
         if (!folder) return;
         setBusy('Splitting…');
         for (const i of positions) {
-          writeFile(freePath(folder, `${stem(f.name)} - page ${i + 1}.pdf`), await buildExtract(f.sources, [v.entries[i]]));
+          writeFile(freePath(folder, `${stem(f.name)} - page ${i + 1}.pdf`), await buildExtract(f.sources, [v.entries[i]], { fontBytes: systemFont() }));
         }
         setNotice(`Saved ${positions.length} PDF file${positions.length === 1 ? '' : 's'} to ${folder}.`);
       }
@@ -364,29 +448,41 @@ export default function App() {
 
   // ---- printing ---------------------------------------------------------------
   const print = useCallback(async () => {
-    const v = live.current.view;
+    let v = live.current.view;
     if (!v) return;
     const state = { cancelled: false };
     setPrinting({ done: 0, total: v.entries.length, state });
+    let flat = null;
     try {
+      if (hasAnnots(v.entries)) {
+        // Print exactly what Save would write: the marks drawn into the pages.
+        flat = await loadPdf(await buildDocument(v.sources, v.entries, { fontBytes: systemFont() })).promise;
+        const sizes = [];
+        for (let i = 1; i <= flat.numPages; i++) {
+          const vp = (await flat.getPage(i)).getViewport({ scale: 1 });
+          sizes.push({ w: vp.width, h: vp.height });
+        }
+        v = { entries: P.sourcePages(0, flat.numPages), sources: [{ pdf: flat }], sizes };
+      }
       const ready = await preparePrint(v, (done, total) => setPrinting({ done, total, state }), () => state.cancelled);
       if (ready) window.print();
     } catch (e) {
       setError(`Could not print: ${e.message}`);
     } finally {
       clearPrint();
+      flat?.destroy();
       setPrinting(null);
     }
   }, []);
 
   // ---- keyboard ---------------------------------------------------------------
   const keyActions = useRef({});
-  keyActions.current = { rotateTargets, removeTargets, save, saveAs };
+  keyActions.current = { rotateTargets, removeTargets, save, saveAs, removeSelectedAnnot, selectedAnnot, tool, setTool, annSel };
   useEffect(() => {
     const onKey = (e) => {
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
-      const inInput = e.target.tagName === 'INPUT';
+      const inInput = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT';
       if (ctrl && k === 'o') { e.preventDefault(); openDialog(); return; }
       if (!live.current.file || live.current.unsavedOpen) return;
       const a = keyActions.current;
@@ -405,8 +501,12 @@ export default function App() {
       else if (e.key === 'F4') { e.preventDefault(); toggleSidebar(); }
       else if (e.key === 'F3') { e.preventDefault(); if (e.shiftKey) search.prev(); else search.next(); }
       else if (inInput) { /* typing */ }
-      else if (e.key === 'Delete') { e.preventDefault(); a.removeTargets(); }
-      else if (e.key === 'Escape') { setSelected(new Set()); }
+      else if (e.key === 'Delete') { e.preventDefault(); if (a.selectedAnnot) a.removeSelectedAnnot(); else a.removeTargets(); }
+      else if (e.key === 'Escape') {
+        if (a.tool !== 'select') a.setTool('select');
+        else if (a.annSel) setAnnSel(null);
+        else setSelected(new Set());
+      }
       else if (!ctrl && (e.key === 'Home' || e.key === 'End')) {
         e.preventDefault();
         goTo(e.key === 'Home' ? 0 : live.current.view.entries.length - 1);
@@ -422,6 +522,7 @@ export default function App() {
     toggleSidebar, sidebarOpen: sidebar, goTo, zoomStep, zoomMode, search: openSearch, print,
     rotate: rotateTargets, remove: removeTargets, insertBlank: insertBlankPage, insertPdf,
     extract: () => setExtracting({ range: P.formatRange(targetPositions()) }),
+    toggleAnnot: toggleAnnotBar, annotOpen: annotBar,
   };
 
   return (
@@ -430,6 +531,11 @@ export default function App() {
       <input ref={insertInput} type="file" accept=".pdf,application/pdf" hidden onChange={onInsertPicked} data-testid="insert-input" />
       <Toolbar view={view} page={curPage} zoom={zoom} targets={targets} actions={actions}
         edit={{ dirty, canUndo: hist.past.length > 0, canRedo: hist.future.length > 0 }} />
+      {view && annotBar && (
+        <AnnotBar tool={tool} setTool={setTool} style={style} setStyle={setStyle}
+          selectedType={selectedAnnot?.type ?? null} onDeleteSelected={removeSelectedAnnot}
+          onSignature={() => setSigAsk(true)} />
+      )}
       {error && (
         <div className="banner error" data-testid="error" role="alert">
           {error}
@@ -447,12 +553,15 @@ export default function App() {
           <>
             {sidebar && <Thumbnails view={view} current={curPage} selected={selected} onPick={pick}
               onDragPick={dragPick} onMove={movePages} />}
-            <div className="viewer-wrap">
+            <div className="viewer-wrap" onPointerDown={(e) => {
+              // Clicking anywhere but on a mark drops the mark selection.
+              if (annSel && !e.target.closest('.annot-hit, .annot-handle')) setAnnSel(null);
+            }}>
               {searchOpen && <SearchBar query={query} setQuery={setQuery} search={search} focusSeq={focusSeq}
                 onClose={() => setSearchOpen(false)} />}
               <Viewer ref={viewer} key={view.id} doc={view} zoom={zoom}
                 onZoomFit={zoomFit} onPageChange={setPage} onCtrlWheel={zoomStep}
-                matchesByPage={search.byPage} activeId={search.active?.id} activeSeq={search.activeSeq} />
+                matchesByPage={search.byPage} activeId={search.active?.id} activeSeq={search.activeSeq} ann={ann} />
             </div>
           </>
         ) : (
@@ -464,6 +573,10 @@ export default function App() {
       {pwAsk && <PasswordPrompt name={pwAsk.name} wrong={pwAsk.wrong} onSubmit={pwAsk.submit} onCancel={pwAsk.cancel} />}
       {extracting && view && <ExtractDialog count={view.entries.length} initialRange={extracting.range}
         onExtract={extract} onCancel={() => setExtracting(null)} />}
+      {sigAsk && (
+        <SignatureDialog onCancel={() => setSigAsk(false)}
+          onPick={(sig) => { setSigAsk(false); setSignature(sig); setTool('signature'); }} />
+      )}
       {unsavedAsk && file && (
         <UnsavedDialog name={file.name}
           onCancel={() => setUnsavedAsk(null)}

@@ -7,7 +7,7 @@ import { CSS_PER_PDF_UNIT, PAGE_GAP, fitZoom, pageAt } from '../zoom.js';
  * current and how big the view is (for the fit-width / fit-page zoom modes).
  */
 const Viewer = forwardRef(function Viewer(
-  { doc, zoom, onZoomFit, onPageChange, onCtrlWheel, matchesByPage, activeId, activeSeq },
+  { doc, zoom, onZoomFit, onPageChange, onCtrlWheel, matchesByPage, activeId, activeSeq, ann },
   ref,
 ) {
   const scrollRef = useRef(null);
@@ -89,7 +89,7 @@ const Viewer = forwardRef(function Viewer(
         {doc.entries.map((e, i) => {
           const source = e.blank ? null : doc.sources[e.src];
           return (
-            <PageView key={e.id} entry={e} pdf={source?.pdf} getText={source?.getText} index={i}
+            <PageView key={e.id} entry={e} pdf={source?.pdf} sources={doc.sources} getText={source?.getText} index={i} ann={ann}
               width={sizes[i].w} height={sizes[i].h} scale={scale}
               matches={matchesByPage.get(i)} activeId={activeId} activeSeq={activeSeq} scrollRoot={scrollRef} />
           );

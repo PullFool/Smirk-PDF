@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  IconBlankPage, IconExtract, IconFitPage, IconFitWidth, IconInsertPdf, IconOpen, IconPrint, IconRedo,
+  IconAnnotate, IconBlankPage, IconExtract, IconFitPage, IconFitWidth, IconInsertPdf, IconOpen, IconPrint, IconRedo,
   IconRotateLeft, IconRotateRight, IconSave, IconSearch, IconSidebar, IconTrash, IconUndo, IconZoomIn, IconZoomOut,
 } from './icons.jsx';
 
@@ -54,6 +54,8 @@ export default function Toolbar({ view, page, zoom, edit, targets, actions }) {
         <Btn title="Insert blank page after" onClick={a.insertBlank} testid="insert-blank"><IconBlankPage /></Btn>
         <Btn title="Insert pages from another PDF…" onClick={a.insertPdf} testid="insert-pdf"><IconInsertPdf /></Btn>
         <Btn title="Extract pages to a new PDF…" onClick={a.extract} testid="extract"><IconExtract /></Btn>
+        <span className="sep" />
+        <Btn title="Annotate: text, signature, highlight, drawing" onClick={a.toggleAnnot} active={a.annotOpen} testid="toggle-annot"><IconAnnotate /></Btn>
         <span className="grow" />
         <Btn title="Find (Ctrl+F)" onClick={a.search} testid="find"><IconSearch /></Btn>
         <Btn title="Print (Ctrl+P)" onClick={a.print} testid="print"><IconPrint /></Btn>

@@ -2,6 +2,8 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { pdfjs } from '../pdf.js';
 import { piecesForItem } from '../search.js';
 import { norm } from '../pages.js';
+import { entryViewport } from '../viewport.js';
+import AnnotLayer from './AnnotLayer.jsx';
 
 const MAX_CANVAS_PIXELS = 16_000_000; // beyond this Chromium may refuse to draw the canvas
 
@@ -9,7 +11,7 @@ const MAX_CANVAS_PIXELS = 16_000_000; // beyond this Chromium may refuse to draw
  * One page: a canvas with the picture, and pdf.js's invisible text layer on top for
  * selecting/copying text and showing search hits. Renders only near the viewport.
  */
-function PageView({ entry, pdf, index, width, height, scale, getText, matches, activeId, activeSeq, scrollRoot }) {
+function PageView({ entry, pdf, sources, index, width, height, scale, getText, matches, activeId, activeSeq, scrollRoot, ann }) {
   const boxRef = useRef(null);
   const canvasHolder = useRef(null);
   const textRef = useRef(null);
@@ -88,7 +90,8 @@ function PageView({ entry, pdf, index, width, height, scale, getText, matches, a
       renderTask?.cancel();
       textLayer?.cancel();
     };
-  }, [near, pdf, entry, scale, getText]);
+    // Only the picture depends on these; adding a mark changes entry.annots, not this.
+  }, [near, pdf, entry.blank, entry.page, entry.rot, scale, getText]);
 
   // Search hits: wrap the matched characters of each text span in <span class="hit">.
   useEffect(() => {
@@ -128,6 +131,7 @@ function PageView({ entry, pdf, index, width, height, scale, getText, matches, a
       style={{ width: width * scale, height: height * scale }}>
       <div ref={canvasHolder} className="canvas-holder" />
       <div ref={textRef} className="textLayer" />
+      {near && <AnnotLayer entry={entry} viewport={entryViewport(entry, sources, scale)} ann={ann} />}
     </div>
   );
 }

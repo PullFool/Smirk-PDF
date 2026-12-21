@@ -1,13 +1,14 @@
 // End-to-end UI test: drives the real NW.js app through chromedriver.
 // Usage: npm run build && node e2e/run.mjs <scratch-dir>
 // Needs Python with pypdf (for the password-protected sample).
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { makeSamples } from './samples.mjs';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const [SCRATCH] = process.argv.slice(2);
 if (!SCRATCH) { console.error('usage: node e2e/run.mjs <scratch-dir>'); process.exit(2); }
@@ -222,6 +223,7 @@ try {
   });
   const dialogs = (answers) => js('window.__pdfoolTestDialogs = arguments[0]', answers);
   const PORTRAIT = '595x842', LANDSCAPE = '842x595';
+  const [A4W, A4H] = [595.28, 841.89];
 
   step('edit: open a fresh copy of the sample');
   await open('sample.pdf');
@@ -329,6 +331,164 @@ try {
   await click(tid('rotate-right'));
   await waitText(tid('error'), /password-protected/);
   assert.match(await title(), /^locked\.pdf/, 'no change made');
+
+  // ---- phase 3: annotations ------------------------------------------------------
+  /** Mouse actions in window coordinates: press at the first point, move through the rest, release. */
+  async function drag(points, { double = false } = {}) {
+    const mv = ([x, y], duration = 0) => ({ type: 'pointerMove', origin: 'viewport', x: Math.round(x), y: Math.round(y), duration });
+    const acts = [mv(points[0]), { type: 'pointerDown', button: 0 }];
+    for (const pt of points.slice(1)) acts.push(mv(pt, 40));
+    acts.push({ type: 'pointerUp', button: 0 });
+    if (double) acts.push({ type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 });
+    await wd('POST', '/actions', { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: acts }] });
+    await wd('DELETE', '/actions');
+  }
+  const box1 = () => js(`const r = document.querySelector('[data-page="1"]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height };`);
+  const at = (b, fx, fy) => [b.x + b.w * fx, b.y + b.h * fy];
+  const marks = (type) => count(`[data-page="1"] [data-annot="${type}"]`);
+  const ENTER = '\uE007';
+
+  step('annotate: open the sample, the annotation tools are shown');
+  await open('sample.pdf');
+  await until('sample open', async () => /^sample\.pdf - PDFool$/.test(await title()));
+  await click(tid('fit-page'));
+  await find(tid('annot-bar'));
+  await sleep(300);
+  let b = await box1();
+  const ptPerPx = A4W / b.w;
+
+  step('text: click on the page, type two lines, Ctrl+Enter');
+  await click(tid('tool-text'));
+  await drag([at(b, 0.1, 0.3)]);
+  await type(tid('text-editor'), `Draft${ENTER}second line`);
+  await keys(CTRL, ENTER);
+  await until('text mark', async () => (await marks('text')) === 1);
+  assert.equal(await js('return document.querySelectorAll(\'[data-page="1"] [data-annot="text"] text\').length'), 2, 'two lines');
+  assert.equal(await count(tid('delete-annot')), 1, 'new text is selected');
+  assert.match(await title(), /^● sample\.pdf/);
+
+  step('date: today, already typed');
+  await click(tid('tool-date'));
+  await drag([at(b, 0.1, 0.45)]);
+  const today = await until('date editor', () => js('return document.querySelector(\'[data-testid="text-editor"]\')?.value'));
+  assert.match(today, /^\d\d\/\d\d\/\d{4}$/);
+  await keys(CTRL, ENTER);
+  await until('date mark', async () => (await marks('text')) === 2);
+
+  step('highlight the title, draw freehand, a box and an arrow');
+  await click(tid('tool-highlight'));
+  await drag([at(b, 0.08, 0.075), at(b, 0.62, 0.12)]);
+  await until('highlight', async () => (await marks('highlight')) === 1);
+  await click(tid('tool-ink'));
+  await drag([at(b, 0.2, 0.6), at(b, 0.25, 0.55), at(b, 0.3, 0.6), at(b, 0.35, 0.55), at(b, 0.4, 0.6)]);
+  await until('ink', async () => (await marks('ink')) === 1);
+  await click(tid('tool-rect'));
+  await drag([at(b, 0.55, 0.3), at(b, 0.85, 0.4)]);
+  await until('box', async () => (await marks('rect')) === 1);
+  await click(tid('tool-arrow'));
+  await drag([at(b, 0.6, 0.65), at(b, 0.8, 0.55)]);
+  await until('arrow', async () => (await marks('arrow')) === 1);
+  assert.equal(await count('.tool.active[data-testid="tool-arrow"]'), 1, 'drawing tools stay on');
+
+  step('signature: draw one, then click to place it');
+  await click(tid('tool-signature'));
+  await find(tid('signature-dialog'));
+  const pad = await js(`const r = document.querySelector('[data-testid="sig-pad"]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height };`);
+  await drag([at(pad, 0.1, 0.7), at(pad, 0.2, 0.3), at(pad, 0.3, 0.7), at(pad, 0.45, 0.4), at(pad, 0.6, 0.6), at(pad, 0.8, 0.35)]);
+  await shot('11-signature-pad');
+  await click(tid('sig-ok'));
+  await until('dialog closed', async () => (await count(tid('signature-dialog'))) === 0);
+  await drag([at(b, 0.7, 0.8)]);
+  await until('signature', async () => (await marks('image')) === 1);
+  assert.equal(await count('.tool.active[data-testid="tool-select"]'), 1, 'back to selecting after placing');
+  await shot('12-annotated');
+
+  step('signature from a picture: the white paper is made see-through');
+  execFileSync('python', ['-c', `from PIL import Image, ImageDraw
+im = Image.new('RGB', (300, 120), (250, 250, 247)); d = ImageDraw.Draw(im)
+d.line([(20, 90), (80, 20), (140, 90), (200, 30), (280, 80)], fill=(20, 30, 110), width=6)
+im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
+  await click(tid('tool-signature'));
+  await find(tid('signature-dialog'));
+  await click(tid('sig-tab-image'));
+  await type(tid('sig-file'), join(FILES, 'sig.jpg'));
+  await find(tid('sig-preview'));
+  const corner = await js(`const img = document.querySelector('[data-testid="sig-preview"]');
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, 1, 1).data[3];`);
+  assert.equal(corner, 0, 'background removed');
+  await click(tid('sig-ok'));
+  await drag([at(b, 0.3, 0.88)]);
+  await until('second signature', async () => (await marks('image')) === 2);
+  await keys(CTRL, 'z');
+  await until('undone', async () => (await marks('image')) === 1);
+
+  step('move the text by dragging it; undo puts it back, redo moves it again');
+  const textPos = () => js('return document.querySelector(\'[data-page="1"] [data-annot="text"]\').getAttribute("transform")');
+  const before = await textPos();
+  const grab = at(b, 0.1, 0.3).map((n) => n + 6);
+  await drag([grab, [grab[0] + 30, grab[1]], [grab[0] + 60, grab[1]]]);
+  await until('moved', async () => (await textPos()) !== before);
+  const moved = await textPos();
+  await keys(CTRL, 'z');
+  await until('back', async () => (await textPos()) === before);
+  await keys(CTRL, 'y');
+  await until('moved again', async () => (await textPos()) === moved);
+
+  step('click the box and press Delete: only the box goes, not the page');
+  await drag([at(b, 0.55, 0.35)]);
+  await find(tid('delete-annot'));
+  await keys('\uE017');
+  await until('box gone', async () => (await marks('rect')) === 0);
+  await waitText(tid('page-count'), /\/ 5/);
+
+  step('double-click the text to change it (₱ and ñ too)');
+  await drag([[grab[0] + 60, grab[1]]], { double: true });
+  await find(tid('text-editor'));
+  await type(tid('text-editor'), `${CTRL}a${NULL}Approved ₱500${ENTER}Niño`);
+  await keys(CTRL, ENTER);
+  await until('edited', () => js('return document.querySelector(\'[data-page="1"] [data-annot="text"]\').textContent === "Approved ₱500Niño"'));
+
+  step('Esc goes back to selecting');
+  await click(tid('tool-ink'));
+  await keys('\uE00C');
+  assert.equal(await count('.tool.active[data-testid="tool-select"]'), 1);
+
+  step('print includes the marks');
+  await js('window.__printed = null; window.print = () => { window.__printed = document.querySelectorAll("#print-root img").length; }');
+  await click(tid('print'));
+  await until('printed', () => js('return window.__printed'), 30000);
+  assert.equal(await js('return window.__printed'), 5);
+
+  step('Save As: the marks are drawn into the page where they were placed');
+  await dialogs({ saveAs: join(FILES, 'annotated.pdf') });
+  await keys(CTRL, '\uE008', 's');
+  await waitText(tid('notice'), /Saved annotated\.pdf/);
+  assert.match(await title(), /^annotated\.pdf - PDFool$/);
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(join(FILES, 'annotated.pdf'))), useSystemFonts: false, standardFontDataUrl: join(APP, 'node_modules/pdfjs-dist/standard_fonts/').replace(/\\/g, '/') }).promise;
+  const p1 = await doc.getPage(1);
+  const items = (await p1.getTextContent()).items;
+  const strs = items.map((i) => i.str);
+  assert.ok(strs.includes('Approved ₱500'), `text saved: ${JSON.stringify(strs)}`);
+  assert.ok(strs.includes('Niño'));
+  assert.ok(strs.includes(today), 'date saved');
+  const first = items.find((i) => i.str === 'Approved ₱500');
+  const expectX = (0.1 * b.w + 60) * ptPerPx;
+  const expectY = A4H - 0.3 * b.h * ptPerPx - 12 * 0.9;
+  assert.ok(Math.abs(first.transform[4] - expectX) < 4, `x ${first.transform[4]} ≈ ${expectX}`);
+  assert.ok(Math.abs(first.transform[5] - expectY) < 4, `y ${first.transform[5]} ≈ ${expectY}`);
+  const ops = (await p1.getOperatorList()).fnArray;
+  assert.ok(ops.includes(pdfjs.OPS.paintImageXObject), 'signature image drawn');
+  assert.equal(await count('[data-page="1"] [data-annot]'), 6, 'marks still editable while the file is open');
+  await doc.destroy();
+
+  step('rotating a page with marks turns them with it');
+  await js('document.querySelectorAll(\'[data-testid="thumb"]\')[0].click()');
+  await click(tid('rotate-right'));
+  await until('page 1 wide', async () => (await pageShape(1)) === 'wide');
+  await sleep(400);
+  await shot('13-rotated-annotated');
+  await keys(CTRL, 'z');
 
   console.log('\nE2E PASSED');
 } catch (e) {

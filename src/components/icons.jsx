@@ -25,3 +25,12 @@ export const IconSave = (p) => <Svg {...p}><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2
 export const IconUndo = (p) => <Svg {...p}><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></Svg>;
 export const IconRedo = (p) => <Svg {...p}><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></Svg>;
 export const IconFile =(p) => <Svg {...p}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></Svg>;
+export const IconAnnotate = (p) => <Svg {...p}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></Svg>;
+export const IconPointer = (p) => <Svg {...p}><path d="M5 3l14 7-6 2-2 6z" /></Svg>;
+export const IconText = (p) => <Svg {...p}><path d="M5 6V4h14v2M12 4v16M9 20h6" /></Svg>;
+export const IconDate = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Svg>;
+export const IconSign = (p) => <Svg {...p}><path d="M3 17c3-6 5-9 6-8s-3 8-1 8 4-6 5-5-1 5 1 5 3-2 4-3" /><path d="M3 21h18" /></Svg>;
+export const IconHighlight = (p) => <Svg {...p}><path d="M9 14l-3 3v3h3l3-3" /><path d="M9 14l7-9 4 4-9 7z" /><path d="M14 21h7" /></Svg>;
+export const IconPen = (p) => <Svg {...p}><path d="M3 19c4 0 4-6 8-6s3 5 7 5 3-9 3-9" /></Svg>;
+export const IconBox = (p) => <Svg {...p}><rect x="4" y="6" width="16" height="12" rx="1" /></Svg>;
+export const IconArrow = (p) => <Svg {...p}><path d="M5 19L19 5M10 5h9v9" /></Svg>;

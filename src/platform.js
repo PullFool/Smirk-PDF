@@ -167,3 +167,20 @@ export const prefs = {
   },
   set: (k, v) => localStorage.setItem(`pref:${k}`, JSON.stringify(v)),
 };
+
+/**
+ * Bytes of a TrueType font that covers more than Western text (₱, ñ, accents…), for text
+ * added to pages. Null when not running as the desktop app or the font is missing; saving
+ * then falls back to Helvetica.
+ */
+let fontCache;
+export function systemFont() {
+  if (fontCache !== undefined) return fontCache;
+  fontCache = null;
+  if (!isNW) return fontCache;
+  const dir = pathMod.join(process.env.WINDIR || 'C:\\Windows', 'Fonts');
+  for (const name of ['arial.ttf', 'segoeui.ttf']) {
+    try { fontCache = new Uint8Array(fs.readFileSync(pathMod.join(dir, name))); break; } catch { /* try the next */ }
+  }
+  return fontCache;
+}

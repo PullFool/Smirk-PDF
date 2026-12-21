@@ -231,6 +231,67 @@ input:focus { border-color: var(--accent); }
 .modal p { margin: 0; }
 .modal .row { display: flex; justify-content: flex-end; gap: 8px; }
 
+/* ---- annotating ---- */
+.annot-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.annot-bar > * { flex-shrink: 0; }
+.annot-bar select { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; margin-left: 6px; }
+.annot-bar .hint { font-size: 12px; padding-right: 4px; }
+.swatch { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+
+.annot-layer { position: absolute; inset: 0; overflow: visible; touch-action: none; }
+/* Selecting: the page text stays selectable; only the marks themselves catch the mouse. */
+.annot-layer.mode-select { pointer-events: none; }
+.annot-layer.mode-select .annot-hit { pointer-events: all; cursor: move; }
+.annot-layer.mode-select .annot-hit.hollow { pointer-events: stroke; }
+.annot-layer.mode-draw { cursor: crosshair; }
+.annot-layer.mode-draw .annot-hit { pointer-events: none; }
+.annot-layer.placing { cursor: copy; }
+.annot-handle { pointer-events: all; cursor: nwse-resize; }
+.text-editor {
+  position: absolute;
+  z-index: 5;
+  margin: 0;
+  padding: 0;
+  border: 1px dashed var(--accent);
+  outline: none;
+  background: rgb(255 255 255 / 0.85);
+  font-family: Arial, Helvetica, sans-serif;
+  white-space: pre;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  min-width: 2em;
+  user-select: text;
+}
+
+.modal.wide { width: 580px; }
+.modal .row.left { justify-content: flex-start; align-items: center; gap: 16px; }
+.modal .row .push-left { margin-right: auto; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.sig-pad { background: #fff; border-radius: 6px; cursor: crosshair; touch-action: none; display: block; }
+.sig-preview { height: 180px; display: grid; place-items: center; border-radius: 6px;
+  background: repeating-conic-gradient(#fff 0 25%, #e8e8e8 0 50%) 0 0 / 16px 16px; }
+.sig-preview img { max-width: 100%; max-height: 170px; }
+.sig-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.sig-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.sig-pick { width: 100%; height: 80px; padding: 6px; background: #fff; display: grid; place-items: center; }
+.sig-pick:hover { box-shadow: 0 0 0 2px var(--accent); background: #fff; }
+.sig-pick img { max-width: 100%; max-height: 66px; }
+
 /* ---- printing: only the prepared page images are printed ---- */
 #print-root { display: none; }
 @media print {
