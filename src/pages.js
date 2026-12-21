@@ -3,7 +3,8 @@
 //
 // entry: { id, src, page, rot }   page `page` (0-based) of source file `src`, turned
 //                                 an extra `rot` degrees (0/90/180/270) on top of its own
-//        { id, blank: true, w, h } an empty page, size in PDF units
+//        { id, blank: true, w, h, rot } an empty page, size in PDF units
+// Any entry may also carry `annots` (see annots.js): marks added on top of the page.
 // All functions are pure: they return a new list and never change the one given.
 
 let nextId = 1;
@@ -19,12 +20,7 @@ export function sourcePages(src, count) {
 /** Turn the given pages by delta degrees (+90 = clockwise). */
 export function rotate(entries, ids, delta) {
   const set = new Set(ids);
-  return entries.map((e) => {
-    if (!set.has(e.id)) return e;
-    // A blank page has nothing to turn; it just swaps its width and height.
-    if (e.blank) return norm(delta) % 180 ? { ...e, w: e.h, h: e.w } : e;
-    return { ...e, rot: norm(e.rot + delta) };
-  });
+  return entries.map((e) => (set.has(e.id) ? { ...e, rot: norm(e.rot + delta) } : e));
 }
 
 /** Remove pages. A PDF needs at least one page, so removing all of them is refused. */
@@ -54,7 +50,7 @@ export function move(entries, ids, before) {
 
 /** Insert a blank page after position `after` (-1 = at the start). */
 export function insertBlank(entries, after, size) {
-  const blank = { id: newId(), blank: true, w: size.w, h: size.h };
+  const blank = { id: newId(), blank: true, w: size.w, h: size.h, rot: 0 };
   return [...entries.slice(0, after + 1), blank, ...entries.slice(after + 1)];
 }
 
@@ -100,7 +96,6 @@ export function formatRange(positions) {
 
 /** Size of an entry as shown, given each source page's own size. */
 export function entrySize(e, sourceSizes) {
-  if (e.blank) return { w: e.w, h: e.h };
-  const s = sourceSizes[e.src][e.page];
+  const s = e.blank ? { w: e.w, h: e.h } : sourceSizes[e.src][e.page];
   return e.rot % 180 ? { w: s.h, h: s.w } : s;
 }

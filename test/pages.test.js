@@ -14,10 +14,11 @@ test('rotate turns only the chosen pages and wraps around', () => {
   assert.equal(l[1].rot, 0, 'original list untouched');
 });
 
-test('rotating a blank page swaps its size', () => {
+test('a blank page turns like any other page', () => {
   const l = insertBlank(five(), 0, { w: 100, h: 200 });
   const r = rotate(l, [l[1].id], 90);
-  assert.deepEqual([r[1].w, r[1].h], [200, 100]);
+  assert.equal(r[1].rot, 90);
+  assert.deepEqual(entrySize(r[1], []), { w: 200, h: 100 });
 });
 
 test('remove deletes pages but never the last one', () => {
