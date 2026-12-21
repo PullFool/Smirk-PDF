@@ -1,0 +1,39 @@
+{
+  "name": "pdfool",
+  "version": "0.1.0",
+  "description": "PDFool - PDF reader and editor (desktop)",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.html",
+  "window": {
+    "title": "PDFool",
+    "width": 1200,
+    "height": 800,
+    "min_width": 720,
+    "min_height": 480,
+    "icon": "public/icon.png",
+    "position": "center"
+  },
+  "scripts": {
+    "dev": "node scripts/assets.mjs && vite",
+    "build": "node scripts/assets.mjs && vite build",
+    "start": "npm run build && nw .",
+    "test": "node --test",
+    "e2e": "node e2e/run.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "4.10.38",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "nw": "0.92.0-sdk",
+    "pdf-lib": "^1.17.1",
+    "rcedit": "^5.0.2",
+    "vite": "^8.4.3"
+  },
+  "overrides": {
+    "tar": "^8.1.8"
+  }
+}
