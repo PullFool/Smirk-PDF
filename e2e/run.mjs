@@ -2,7 +2,8 @@
 // Usage: npm run build && node e2e/run.mjs <scratch-dir>
 // Needs Python with pypdf (for the password-protected sample).
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { PDFDocument } from 'pdf-lib';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -206,6 +207,128 @@ try {
   await until('sidebar hidden', async () => (await count(tid('sidebar'))) === 0);
   await keys('\uE034');
   await find(tid('sidebar'));
+
+  // ---- phase 2: page tools, saving ----------------------------------------------
+  const thumbs = () => wd('POST', '/elements', { using: 'css selector', value: tid('thumb') }).then((l) => l.map((x) => Object.values(x)[0]));
+  const ctrlClickThumb = (i) => js(`document.querySelectorAll('[data-testid="thumb"]')[${i}]
+    .dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))`);
+  const pageShape = (n) => js(`const r = document.querySelector('[data-page="${n}"]').getBoundingClientRect(); return r.width > r.height ? 'wide' : 'tall';`);
+  const title = () => js('return document.title');
+  const saved = (name) => PDFDocument.load(readFileSync(join(FILES, name)));
+  const sizesOf = (doc) => doc.getPages().map((p) => {
+    const { width, height } = p.getSize();
+    const turned = p.getRotation().angle % 180 !== 0;
+    return `${Math.round(turned ? height : width)}x${Math.round(turned ? width : height)}`;
+  });
+  const dialogs = (answers) => js('window.__pdfoolTestDialogs = arguments[0]', answers);
+  const PORTRAIT = '595x842', LANDSCAPE = '842x595';
+
+  step('edit: open a fresh copy of the sample');
+  await open('sample.pdf');
+  await until('sample open', async () => /^sample\.pdf - PDFool$/.test(await title()));
+  await click(tid('fit-page'));
+
+  step('rotate page 1: it turns wide, the title shows unsaved changes; undo and redo');
+  await click(tid('rotate-right'));
+  await until('page 1 wide', async () => (await pageShape(1)) === 'wide');
+  assert.match(await title(), /^● sample\.pdf/);
+  await click(tid('undo'));
+  await until('page 1 tall again', async () => (await pageShape(1)) === 'tall');
+  assert.match(await title(), /^sample\.pdf/, 'back to unchanged');
+  await keys(CTRL, 'y');
+  await until('page 1 wide again', async () => (await pageShape(1)) === 'wide');
+  await until('thumbnail turned too', () => js(`const c = document.querySelector('[data-testid="thumb"] canvas'); return c && c.width > c.height;`));
+  await shot('8-rotated');
+
+  step('select pages 2 and 3 with Ctrl+click and delete them with the Delete key');
+  await js('document.querySelectorAll(\'[data-testid="thumb"]\')[1].click()');
+  await ctrlClickThumb(2);
+  await until('2 selected', async () => (await count('[data-selected]')) === 2);
+  await keys('\uE017'); // Delete
+  await waitText(tid('page-count'), /\/ 3/);
+
+  step('drag the last page to the front');
+  await js(`const t = document.querySelectorAll('[data-testid="thumb"]');
+    const dt = new DataTransfer();
+    const fire = (el, type, y) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+    const top = t[0].getBoundingClientRect().top + 5;
+    fire(t[2], 'dragstart', 0); fire(t[0], 'dragover', top); fire(t[0], 'drop', top); fire(t[2], 'dragend', 0);`);
+  await until('last page first', () => js('return document.querySelector(\'[data-page="1"] .textLayer\')?.textContent.includes("Last page")'));
+
+  step('insert a blank page after page 3, then all of sample.pdf after it');
+  await js('document.querySelectorAll(\'[data-testid="thumb"]\')[2].click()');
+  await click(tid('insert-blank'));
+  await waitText(tid('page-count'), /\/ 4/);
+  await type(tid('insert-input'), join(FILES, 'sample.pdf'));
+  await waitText(tid('page-count'), /\/ 9/);
+  await waitText(tid('notice'), /Inserted 5 pages from sample\.pdf/);
+  assert.equal((await thumbs()).length, 9);
+  await shot('9-edited');
+
+  step('Save As writes exactly what is on screen');
+  await dialogs({ saveAs: join(FILES, 'edited.pdf') });
+  await keys(CTRL, '\uE008', 's'); // Ctrl+Shift+S
+  await waitText(tid('notice'), /Saved edited\.pdf/);
+  assert.match(await title(), /^edited\.pdf - PDFool$/, 'saved: no unsaved mark');
+  let out = await saved('edited.pdf');
+  assert.deepEqual(sizesOf(out), [PORTRAIT, LANDSCAPE, LANDSCAPE, LANDSCAPE, PORTRAIT, PORTRAIT, PORTRAIT, LANDSCAPE, PORTRAIT]);
+  assert.deepEqual(out.getPages().map((p) => p.getRotation().angle), [0, 90, 0, 0, 0, 0, 0, 0, 0]);
+
+  step('Ctrl+S saves further changes to the same file');
+  await js('document.querySelectorAll(\'[data-testid="thumb"]\')[3].click()');
+  await click(tid('delete-pages'));
+  await waitText(tid('page-count'), /\/ 8/);
+  await keys(CTRL, 's');
+  await until('saved again', async () => /^edited\.pdf - PDFool$/.test(await title()));
+  out = await saved('edited.pdf');
+  assert.equal(out.getPageCount(), 8, 'blank page gone from the file');
+
+  step('extract pages 2-3 to a new PDF');
+  await dialogs({ saveAs: join(FILES, 'extract.pdf') });
+  await click(tid('extract'));
+  await find(tid('extract-dialog'));
+  await type(tid('extract-range'), `${CTRL}a${NULL}9`);
+  await click(tid('extract-ok'));
+  await waitText(tid('extract-error'), /from 1 to 8/);
+  await type(tid('extract-range'), `${CTRL}a${NULL}2-3`);
+  await click(tid('extract-ok'));
+  await waitText(tid('notice'), /Saved 2 pages to extract\.pdf/);
+  out = await saved('extract.pdf');
+  assert.deepEqual(sizesOf(out), [LANDSCAPE, LANDSCAPE]);
+  assert.deepEqual(out.getPages().map((p) => p.getRotation().angle), [90, 0]);
+
+  step('split pages 1-2 into one file each');
+  const splitDir = join(FILES, 'split');
+  mkdirSync(splitDir, { recursive: true });
+  await dialogs({ folder: splitDir });
+  await click(tid('extract'));
+  await type(tid('extract-range'), `${CTRL}a${NULL}1-2`);
+  await click(tid('extract-each'));
+  await click(tid('extract-ok'));
+  await waitText(tid('notice'), /Saved 2 PDF files/);
+  assert.deepEqual(readdirSync(splitDir).sort(), ['edited - page 1.pdf', 'edited - page 2.pdf']);
+  assert.equal((await PDFDocument.load(readFileSync(join(splitDir, 'edited - page 2.pdf')))).getPageCount(), 1);
+
+  step('closing with unsaved changes asks first');
+  await click(tid('rotate-left'));
+  await keys(CTRL, 'w');
+  await find(tid('unsaved-dialog'));
+  await shot('10-unsaved');
+  await click(tid('unsaved-cancel'));
+  assert.equal(await count(tid('welcome')), 0, 'cancel keeps the document open');
+  await keys(CTRL, 'w');
+  await click(tid('unsaved-discard'));
+  await find(tid('welcome'));
+  assert.equal((await saved('edited.pdf')).getPageCount(), 8, 'discarded changes not written');
+
+  step('a password-protected PDF can be read but not edited');
+  await open('locked.pdf');
+  await type(tid('pdf-password'), '1234');
+  await click(tid('password-ok'));
+  await waitText(tid('page-count'), /\/ 5/);
+  await click(tid('rotate-right'));
+  await waitText(tid('error'), /password-protected/);
+  assert.match(await title(), /^locked\.pdf/, 'no change made');
 
   console.log('\nE2E PASSED');
 } catch (e) {

@@ -34,6 +34,7 @@ const Viewer = forwardRef(function Viewer(
   const lastTops = useRef(tops);
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
+    if (!tops.length) return;
     // At the very bottom the last page may be too short to reach the reading line.
     const atBottom = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
     const i = atBottom ? tops.length - 1 : pageAt(tops, el.scrollTop, el.clientHeight);
@@ -47,7 +48,9 @@ const Viewer = forwardRef(function Viewer(
     lastTops.current = tops;
     const el = scrollRef.current;
     const a = anchor.current;
-    if (el && a) el.scrollTop = tops[a.i] + a.frac * sizes[a.i].h * scale;
+    if (!el || !a) return;
+    const i = Math.min(a.i, tops.length - 1); // pages may have been deleted
+    el.scrollTop = tops[i] + a.frac * sizes[i].h * scale;
   }, [tops, sizes, scale]);
 
   // Fit modes follow the window size.
@@ -83,11 +86,14 @@ const Viewer = forwardRef(function Viewer(
   return (
     <div ref={scrollRef} className="viewer" data-testid="viewer" onScroll={onScroll}>
       <div className="pages" style={{ padding: PAGE_GAP, gap: PAGE_GAP }}>
-        {sizes.map((s, i) => (
-          <PageView key={i} pdf={doc.pdf} index={i} width={s.w} height={s.h} scale={scale}
-            getText={doc.getText} matches={matchesByPage.get(i)} activeId={activeId} activeSeq={activeSeq}
-            scrollRoot={scrollRef} />
-        ))}
+        {doc.entries.map((e, i) => {
+          const source = e.blank ? null : doc.sources[e.src];
+          return (
+            <PageView key={e.id} entry={e} pdf={source?.pdf} getText={source?.getText} index={i}
+              width={sizes[i].w} height={sizes[i].h} scale={scale}
+              matches={matchesByPage.get(i)} activeId={activeId} activeSeq={activeSeq} scrollRoot={scrollRef} />
+          );
+        })}
       </div>
     </div>
   );

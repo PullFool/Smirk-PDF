@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { pdfjs } from '../pdf.js';
 import { piecesForItem } from '../search.js';
+import { norm } from '../pages.js';
 
 const MAX_CANVAS_PIXELS = 16_000_000; // beyond this Chromium may refuse to draw the canvas
 
@@ -8,7 +9,7 @@ const MAX_CANVAS_PIXELS = 16_000_000; // beyond this Chromium may refuse to draw
  * One page: a canvas with the picture, and pdf.js's invisible text layer on top for
  * selecting/copying text and showing search hits. Renders only near the viewport.
  */
-function PageView({ pdf, index, width, height, scale, getText, matches, activeId, activeSeq, scrollRoot }) {
+function PageView({ entry, pdf, index, width, height, scale, getText, matches, activeId, activeSeq, scrollRoot }) {
   const boxRef = useRef(null);
   const canvasHolder = useRef(null);
   const textRef = useRef(null);
@@ -34,13 +35,17 @@ function PageView({ pdf, index, width, height, scale, getText, matches, activeId
       items.current = null;
       return;
     }
+    if (entry.blank) {
+      boxRef.current.dataset.rendered = 'true';
+      return;
+    }
     let cancelled = false;
     let renderTask = null;
     let textLayer = null;
     (async () => {
-      const page = await pdf.getPage(index + 1);
+      const page = await pdf.getPage(entry.page + 1);
       if (cancelled) return;
-      const viewport = page.getViewport({ scale });
+      const viewport = page.getViewport({ scale, rotation: norm(page.rotate + entry.rot) });
       const dpr = window.devicePixelRatio || 1;
       let out = dpr;
       if (viewport.width * viewport.height * out * out > MAX_CANVAS_PIXELS) {
@@ -67,7 +72,7 @@ function PageView({ pdf, index, width, height, scale, getText, matches, activeId
       canvasHolder.current.replaceChildren(canvas);
       boxRef.current.dataset.rendered = 'true';
 
-      const text = await getText(index);
+      const text = await getText(entry.page);
       if (cancelled) return;
       const holder = textRef.current;
       holder.replaceChildren();
@@ -83,7 +88,7 @@ function PageView({ pdf, index, width, height, scale, getText, matches, activeId
       renderTask?.cancel();
       textLayer?.cancel();
     };
-  }, [near, pdf, index, scale, getText]);
+  }, [near, pdf, entry, scale, getText]);
 
   // Search hits: wrap the matched characters of each text span in <span class="hit">.
   useEffect(() => {

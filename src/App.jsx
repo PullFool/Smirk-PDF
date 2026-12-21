@@ -1,39 +1,95 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Toolbar from './components/Toolbar.jsx';
 import Viewer from './components/Viewer.jsx';
 import Thumbnails from './components/Thumbnails.jsx';
 import SearchBar from './components/SearchBar.jsx';
 import Welcome from './components/Welcome.jsx';
 import PasswordPrompt from './components/PasswordPrompt.jsx';
+import { ExtractDialog, UnsavedDialog } from './components/Dialogs.jsx';
 import { loadPdf, PasswordResponses } from './pdf.js';
 import { createTextCache } from './textcache.js';
 import { useSearch } from './useSearch.js';
 import { preparePrint, clearPrint } from './print.js';
 import { stepZoom } from './zoom.js';
-import { launchFiles, onOpenFile, prefs, readPath, readPicked, recent, setTitle } from './platform.js';
+import * as P from './pages.js';
+import { buildDocument, buildExtract, loadForWrite } from './save.js';
+import {
+  baseName, dirName, folderDialog, freePath, launchFiles, onCloseRequest, onOpenFile, prefs, readPath, readPicked,
+  recent, saveDialog, setTitle, writeFile,
+} from './platform.js';
 
 let docSeq = 0;
+const stem = (name) => name.replace(/\.pdf$/i, '');
+
+// Edit history: every edit stores the previous page list, so undo/redo are just moves
+// between lists. `saved` is the list as last written to disk (dirty = entries !== saved).
+function history(h, a) {
+  switch (a.type) {
+    case 'reset': return { entries: a.entries, past: [], future: [], saved: a.entries };
+    case 'edit': return { ...h, entries: a.entries, past: [...h.past, h.entries].slice(-200), future: [] };
+    case 'undo': return h.past.length ? { ...h, entries: h.past.at(-1), past: h.past.slice(0, -1), future: [h.entries, ...h.future] } : h;
+    case 'redo': return h.future.length ? { ...h, entries: h.future[0], past: [...h.past, h.entries], future: h.future.slice(1) } : h;
+    case 'saved': return { ...h, saved: h.entries };
+    default: return h;
+  }
+}
 
 export default function App() {
-  const [doc, setDoc] = useState(null);
+  const [file, setFile] = useState(null); // { id, name, path, sources: [...] }
+  const [hist, dispatch] = useReducer(history, { entries: [], past: [], future: [], saved: [] });
   const [opening, setOpening] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [pwAsk, setPwAsk] = useState(null);
   const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState(() => new Set());
   const [zoom, setZoom] = useState({ mode: prefs.get('zoomMode', 'width'), value: 1 });
   const [sidebar, setSidebar] = useState(prefs.get('sidebar', true));
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [focusSeq, setFocusSeq] = useState(0);
   const [printing, setPrinting] = useState(null);
+  const [extracting, setExtracting] = useState(null);
+  const [unsavedAsk, setUnsavedAsk] = useState(null);
+  const [busy, setBusy] = useState('');
   const [recentFiles, setRecentFiles] = useState(() => recent.list());
   const viewer = useRef(null);
-  const docRef = useRef(null);
-  const search = useSearch(doc, searchOpen ? query : '');
+  const fileInput = useRef(null);
+  const insertInput = useRef(null);
+  const pendingGoTo = useRef(null);
 
-  // ---- opening files ----------------------------------------------------------
-  const openSource = useCallback(async (src) => {
-    setError('');
+  const dirty = !!file && hist.entries !== hist.saved;
+
+  // What is on screen: the current page list plus everything needed to draw it.
+  const view = useMemo(() => {
+    if (!file) return null;
+    const sourceSizes = file.sources.map((s) => s.sizes);
+    const { entries } = hist;
+    return {
+      id: file.id, name: file.name, path: file.path, sources: file.sources, entries,
+      sizes: entries.map((e) => P.entrySize(e, sourceSizes)),
+      getText: (i) => (entries[i].blank ? Promise.resolve({ text: '' }) : file.sources[entries[i].src].getText(entries[i].page)),
+    };
+  }, [file, hist]);
+
+  // Latest values for callbacks that outlive a render (dialogs, window close).
+  const live = useRef({});
+  live.current = { file, hist, view, dirty, page, selected };
+
+  const search = useSearch(view, searchOpen ? query : '');
+  const curPage = view ? Math.min(page, view.entries.length - 1) : 0;
+
+  // Pages the page tools act on: the selected thumbnails, else the current page.
+  const targets = useMemo(() => {
+    if (!view) return [];
+    const sel = view.entries.filter((e) => selected.has(e.id)).map((e) => e.id);
+    return sel.length ? sel : [view.entries[curPage].id];
+  }, [view, selected, curPage]);
+  const targetPositions = () => targets.map((id) => view.entries.findIndex((e) => e.id === id));
+
+  // ---- loading ----------------------------------------------------------------
+  /** Loads one PDF with pdf.js, asking for its password if it has one. Null if cancelled. */
+  const loadSource = useCallback(async (src) => {
     setOpening(src.name);
     const task = loadPdf(src.bytes);
     let cancelled = false;
@@ -45,26 +101,47 @@ export default function App() {
     });
     try {
       const pdf = await task.promise;
-      setPwAsk(null);
       const sizes = [];
       for (let i = 1; i <= pdf.numPages; i++) {
         const v = (await pdf.getPage(i)).getViewport({ scale: 1 });
         sizes.push({ w: v.width, h: v.height });
       }
-      docRef.current?.pdf.destroy();
-      const next = { ...src, id: ++docSeq, pdf, sizes, getText: createTextCache(pdf) };
-      docRef.current = next;
-      setDoc(next);
-      setPage(0);
-      setQuery('');
-      setSearchOpen(false);
-      if (src.path) { recent.add(src.path); setRecentFiles(recent.list()); }
+      return { ...src, pdf, sizes, getText: createTextCache(pdf) };
     } catch (e) {
-      if (!cancelled) setError(`Could not open “${src.name}”: ${e?.message || e}`);
+      if (cancelled) return null;
+      throw e;
     } finally {
+      setPwAsk(null);
       setOpening('');
     }
   }, []);
+
+  /** Runs fn now, or after asking what to do with unsaved changes. */
+  const guard = useCallback((fn) => {
+    if (live.current.dirty) setUnsavedAsk({ then: fn });
+    else fn();
+  }, []);
+
+  const showDoc = useCallback((source) => {
+    live.current.file?.sources.forEach((s) => s.pdf.destroy());
+    setFile({ id: ++docSeq, name: source.name, path: source.path, sources: [source] });
+    dispatch({ type: 'reset', entries: P.sourcePages(0, source.sizes.length) });
+    setPage(0);
+    setSelected(new Set());
+    setQuery('');
+    setSearchOpen(false);
+    if (source.path) { recent.add(source.path); setRecentFiles(recent.list()); }
+  }, []);
+
+  const openSource = useCallback((src) => guard(async () => {
+    setError(''); setNotice('');
+    try {
+      const s = await loadSource(src);
+      if (s) showDoc(s);
+    } catch (e) {
+      setError(`Could not open “${src.name}”: ${e?.message || e}`);
+    }
+  }), [guard, loadSource, showDoc]);
 
   const openPath = useCallback((p) => {
     try { openSource(readPath(p)); } catch (e) {
@@ -73,44 +150,178 @@ export default function App() {
     }
   }, [openSource]);
 
-  const fileInput = useRef(null);
   const openDialog = useCallback(() => fileInput.current?.click(), []);
   const onPicked = async (e) => {
-    const file = e.target.files?.[0];
+    const f = e.target.files?.[0];
     e.target.value = ''; // so picking the same file again still fires change
-    if (file) openSource(await readPicked(file));
+    if (f) openSource(await readPicked(f));
   };
 
-  const closeDoc = useCallback(() => {
-    docRef.current?.pdf.destroy();
-    docRef.current = null;
-    setDoc(null);
+  const closeDoc = useCallback(() => guard(() => {
+    live.current.file?.sources.forEach((s) => s.pdf.destroy());
+    setFile(null);
+    dispatch({ type: 'reset', entries: [] });
     setSearchOpen(false);
     setRecentFiles(recent.list());
-  }, []);
+  }), [guard]);
 
-  // Files from the command line, and files opened while we are already running.
   useEffect(() => {
     const [first] = launchFiles();
     if (first) openPath(first);
     return onOpenFile(openPath);
   }, [openPath]);
 
-  // Drag and drop anywhere in the window.
+  // Drag and drop a PDF file anywhere in the window opens it.
   useEffect(() => {
     const over = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; };
     const drop = async (e) => {
       e.preventDefault();
-      const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
-      if (file) openSource(await readPicked(file));
-      else if (e.dataTransfer?.files?.length) setError('Only PDF files can be opened.');
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (!files.length) return; // a page being dragged, not a file
+      const f = files.find((x) => /\.pdf$/i.test(x.name) || x.type === 'application/pdf');
+      if (f) openSource(await readPicked(f));
+      else setError('Only PDF files can be opened.');
     };
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);
     return () => { window.removeEventListener('dragover', over); window.removeEventListener('drop', drop); };
   }, [openSource]);
 
-  useEffect(() => { setTitle(doc ? `${doc.name} - PDFool` : 'PDFool'); }, [doc]);
+  // Closing the window with unsaved changes asks first.
+  useEffect(() => onCloseRequest((closeNow) => {
+    if (!live.current.dirty) { closeNow?.(); return true; }
+    if (closeNow) setUnsavedAsk({ then: closeNow });
+    return false;
+  }), []);
+
+  useEffect(() => { setTitle(file ? `${dirty ? '● ' : ''}${file.name} - PDFool` : 'PDFool'); }, [file, dirty]);
+
+  // ---- editing ----------------------------------------------------------------
+  /** pdf-lib must be able to rewrite every source, or edits could never be saved. */
+  const ensureWritable = useCallback(async (sources = live.current.file.sources) => {
+    for (const s of sources) {
+      s.writeCheck ??= loadForWrite(s.bytes).then(() => null, (e) => e);
+      const err = await s.writeCheck;
+      if (err) { setError(`“${s.name}”: ${err.message}`); return false; }
+    }
+    return true;
+  }, []);
+
+  const edit = useCallback(async (fn, goToAfter) => {
+    if (!(await ensureWritable())) return false;
+    try {
+      dispatch({ type: 'edit', entries: fn(live.current.hist.entries) });
+      setError('');
+      if (goToAfter !== undefined) pendingGoTo.current = goToAfter;
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    }
+  }, [ensureWritable]);
+
+  useEffect(() => {
+    if (pendingGoTo.current === null) return;
+    const i = pendingGoTo.current;
+    pendingGoTo.current = null;
+    setPage(i);
+    viewer.current?.goTo(i);
+  }, [hist.entries]);
+
+  const rotateTargets = (delta) => edit((l) => P.rotate(l, targets, delta));
+  const removeTargets = async () => {
+    const first = Math.min(...targetPositions());
+    if (await edit((l) => P.remove(l, targets), Math.max(0, Math.min(first, view.entries.length - targets.length - 1)))) {
+      setSelected(new Set());
+    }
+  };
+  const insertBlankPage = () => {
+    const after = Math.max(...targetPositions());
+    edit((l) => P.insertBlank(l, after, view.sizes[after]), after + 1);
+  };
+  const insertPdf = () => insertInput.current?.click();
+  const onInsertPicked = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    const after = Math.max(...targetPositions());
+    try {
+      const s = await loadSource(await readPicked(f));
+      if (!s) return;
+      if (!(await ensureWritable([...live.current.file.sources, s]))) { s.pdf.destroy(); return; }
+      const index = live.current.file.sources.length;
+      setFile((cur) => ({ ...cur, sources: [...cur.sources, s] }));
+      await edit((l) => P.insertSource(l, after, index, s.sizes.length), after + 1);
+      setNotice(`Inserted ${s.sizes.length} page${s.sizes.length === 1 ? '' : 's'} from ${s.name}.`);
+    } catch (err) {
+      setError(`Could not insert “${f.name}”: ${err?.message || err}`);
+    }
+  };
+  // Dragging a selected page moves the whole selection; any other page moves alone.
+  const movePages = (from, before) => {
+    const dragged = view.entries[from]?.id;
+    if (!dragged) return;
+    const ids = selected.has(dragged) ? view.entries.filter((e) => selected.has(e.id)).map((e) => e.id) : [dragged];
+    edit((l) => P.move(l, ids, before));
+  };
+
+  // ---- saving -----------------------------------------------------------------
+  /** Writes the document to path p. Returns true when saved. */
+  const writeTo = useCallback(async (p) => {
+    const { file: f, hist: h } = live.current;
+    if (!(await ensureWritable())) return false;
+    setBusy('Saving…');
+    try {
+      writeFile(p, await buildDocument(f.sources, h.entries));
+      // The page list still points at the original files' bytes (kept in memory), so
+      // saving again later rebuilds from those and stays correct.
+      setFile((cur) => ({ ...cur, path: p, name: baseName(p) }));
+      dispatch({ type: 'saved' });
+      recent.add(p); setRecentFiles(recent.list());
+      setNotice(`Saved ${baseName(p)}.`);
+      return true;
+    } catch (e) {
+      setError(`Could not save: ${e.message}`);
+      return false;
+    } finally {
+      setBusy('');
+    }
+  }, [ensureWritable]);
+
+  const saveAs = useCallback(async () => {
+    const f = live.current.file;
+    const p = await saveDialog(f.name, f.path ? dirName(f.path) : undefined);
+    return p ? writeTo(p) : false;
+  }, [writeTo]);
+  const save = useCallback(() => (live.current.file.path ? writeTo(live.current.file.path) : saveAs()), [writeTo, saveAs]);
+
+  const extract = async (positions, each) => {
+    setExtracting(null);
+    const { file: f, view: v } = live.current;
+    if (!(await ensureWritable())) return;
+    const dir = f.path ? dirName(f.path) : undefined;
+    try {
+      if (!each) {
+        const p = await saveDialog(`${stem(f.name)} (pages ${P.formatRange(positions)}).pdf`, dir);
+        if (!p) return;
+        setBusy('Extracting…');
+        writeFile(p, await buildExtract(f.sources, positions.map((i) => v.entries[i])));
+        setNotice(`Saved ${positions.length} page${positions.length === 1 ? '' : 's'} to ${baseName(p)}.`);
+      } else {
+        const folder = await folderDialog(dir);
+        if (!folder) return;
+        setBusy('Splitting…');
+        for (const i of positions) {
+          writeFile(freePath(folder, `${stem(f.name)} - page ${i + 1}.pdf`), await buildExtract(f.sources, [v.entries[i]]));
+        }
+        setNotice(`Saved ${positions.length} PDF file${positions.length === 1 ? '' : 's'} to ${folder}.`);
+      }
+    } catch (e) {
+      setError(`Could not extract: ${e.message}`);
+    } finally {
+      setBusy('');
+    }
+  };
 
   // ---- view -------------------------------------------------------------------
   const zoomStep = useCallback((dir) => setZoom((z) => ({ mode: 'custom', value: stepZoom(z.value, dir) })), []);
@@ -120,8 +331,30 @@ export default function App() {
   const toggleSidebar = useCallback(() => setSidebar((s) => { prefs.set('sidebar', !s); return !s; }), []);
   const openSearch = useCallback(() => { setSearchOpen(true); setFocusSeq((n) => n + 1); }, []);
 
-  // A search hit on a page that is not drawn yet: bring that page into view first;
-  // the page then scrolls the hit itself to the middle once its text is ready.
+  // Thumbnail clicks: plain = go there; Ctrl = add/remove from the selection; Shift = range.
+  const anchor = useRef(0);
+  const pick = useCallback((i, e) => {
+    const { view: v, selected: sel, page: cur } = live.current;
+    const id = v.entries[i].id;
+    if (e.shiftKey) {
+      const from = Math.min(anchor.current, i), to = Math.max(anchor.current, i);
+      setSelected(new Set(v.entries.slice(from, to + 1).map((x) => x.id)));
+    } else if (e.ctrlKey || e.metaKey) {
+      const next = new Set(sel.size ? sel : [v.entries[Math.min(cur, v.entries.length - 1)].id]);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      setSelected(next);
+      anchor.current = i;
+    } else {
+      setSelected(new Set());
+      anchor.current = i;
+    }
+    goTo(i);
+  }, [goTo]);
+  const dragPick = useCallback((i) => {
+    const { view: v, selected: sel } = live.current;
+    if (!sel.has(v.entries[i].id)) setSelected(new Set([v.entries[i].id]));
+  }, []);
+
   useEffect(() => {
     const hit = search.active;
     if (!hit) return;
@@ -131,12 +364,12 @@ export default function App() {
 
   // ---- printing ---------------------------------------------------------------
   const print = useCallback(async () => {
-    const d = docRef.current;
-    if (!d) return;
+    const v = live.current.view;
+    if (!v) return;
     const state = { cancelled: false };
-    setPrinting({ done: 0, total: d.sizes.length, state });
+    setPrinting({ done: 0, total: v.entries.length, state });
     try {
-      const ready = await preparePrint(d.pdf, (done, total) => setPrinting({ done, total, state }), () => state.cancelled);
+      const ready = await preparePrint(v, (done, total) => setPrinting({ done, total, state }), () => state.cancelled);
       if (ready) window.print();
     } catch (e) {
       setError(`Could not print: ${e.message}`);
@@ -147,13 +380,21 @@ export default function App() {
   }, []);
 
   // ---- keyboard ---------------------------------------------------------------
+  const keyActions = useRef({});
+  keyActions.current = { rotateTargets, removeTargets, save, saveAs };
   useEffect(() => {
     const onKey = (e) => {
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+      const inInput = e.target.tagName === 'INPUT';
       if (ctrl && k === 'o') { e.preventDefault(); openDialog(); return; }
-      if (!docRef.current) return;
-      if (ctrl && k === 'f') { e.preventDefault(); openSearch(); }
+      if (!live.current.file || live.current.unsavedOpen) return;
+      const a = keyActions.current;
+      if (ctrl && k === 's') { e.preventDefault(); if (e.shiftKey) a.saveAs(); else a.save(); }
+      else if (ctrl && k === 'z' && !inInput) { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); }
+      else if (ctrl && k === 'y' && !inInput) { e.preventDefault(); dispatch({ type: 'redo' }); }
+      else if (ctrl && k === 'a' && !inInput) { e.preventDefault(); setSelected(new Set(live.current.view.entries.map((x) => x.id))); }
+      else if (ctrl && k === 'f') { e.preventDefault(); openSearch(); }
       else if (ctrl && k === 'p') { e.preventDefault(); print(); }
       else if (ctrl && k === 'w') { e.preventDefault(); closeDoc(); }
       else if (ctrl && (k === '=' || k === '+')) { e.preventDefault(); zoomStep(1); }
@@ -163,34 +404,53 @@ export default function App() {
       else if (ctrl && k === '2') { e.preventDefault(); zoomMode('width'); }
       else if (e.key === 'F4') { e.preventDefault(); toggleSidebar(); }
       else if (e.key === 'F3') { e.preventDefault(); if (e.shiftKey) search.prev(); else search.next(); }
-      else if (!ctrl && e.target.tagName !== 'INPUT' && (e.key === 'Home' || e.key === 'End')) {
+      else if (inInput) { /* typing */ }
+      else if (e.key === 'Delete') { e.preventDefault(); a.removeTargets(); }
+      else if (e.key === 'Escape') { setSelected(new Set()); }
+      else if (!ctrl && (e.key === 'Home' || e.key === 'End')) {
         e.preventDefault();
-        goTo(e.key === 'Home' ? 0 : docRef.current.sizes.length - 1);
+        goTo(e.key === 'Home' ? 0 : live.current.view.entries.length - 1);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [openDialog, openSearch, print, closeDoc, zoomStep, zoomMode, toggleSidebar, goTo, search]);
+  live.current.unsavedOpen = !!unsavedAsk;
+
+  const actions = {
+    open: openDialog, save, undo: () => dispatch({ type: 'undo' }), redo: () => dispatch({ type: 'redo' }),
+    toggleSidebar, sidebarOpen: sidebar, goTo, zoomStep, zoomMode, search: openSearch, print,
+    rotate: rotateTargets, remove: removeTargets, insertBlank: insertBlankPage, insertPdf,
+    extract: () => setExtracting({ range: P.formatRange(targetPositions()) }),
+  };
 
   return (
     <div className="app">
       <input ref={fileInput} type="file" accept=".pdf,application/pdf" hidden onChange={onPicked} data-testid="file-input" />
-      <Toolbar doc={doc} page={page} zoom={zoom} onOpen={openDialog} onSidebar={toggleSidebar} sidebarOpen={sidebar}
-        onGoTo={goTo} onZoomStep={zoomStep} onZoomMode={zoomMode} onSearch={openSearch} onPrint={print} />
+      <input ref={insertInput} type="file" accept=".pdf,application/pdf" hidden onChange={onInsertPicked} data-testid="insert-input" />
+      <Toolbar view={view} page={curPage} zoom={zoom} targets={targets} actions={actions}
+        edit={{ dirty, canUndo: hist.past.length > 0, canRedo: hist.future.length > 0 }} />
       {error && (
         <div className="banner error" data-testid="error" role="alert">
           {error}
           <button type="button" className="link" onClick={() => setError('')}>Dismiss</button>
         </div>
       )}
+      {notice && !error && (
+        <div className="banner info" data-testid="notice">
+          {notice}
+          <button type="button" className="link" onClick={() => setNotice('')}>OK</button>
+        </div>
+      )}
       <main className="main">
-        {doc ? (
+        {view ? (
           <>
-            {sidebar && <Thumbnails doc={doc} current={page} onSelect={goTo} />}
+            {sidebar && <Thumbnails view={view} current={curPage} selected={selected} onPick={pick}
+              onDragPick={dragPick} onMove={movePages} />}
             <div className="viewer-wrap">
               {searchOpen && <SearchBar query={query} setQuery={setQuery} search={search} focusSeq={focusSeq}
                 onClose={() => setSearchOpen(false)} />}
-              <Viewer ref={viewer} key={doc.id} doc={doc} zoom={zoom}
+              <Viewer ref={viewer} key={view.id} doc={view} zoom={zoom}
                 onZoomFit={zoomFit} onPageChange={setPage} onCtrlWheel={zoomStep}
                 matchesByPage={search.byPage} activeId={search.active?.id} activeSeq={search.activeSeq} />
             </div>
@@ -200,8 +460,16 @@ export default function App() {
             onForget={(p) => { recent.remove(p); setRecentFiles(recent.list()); }} />
         )}
       </main>
-      {opening && !pwAsk && <div className="overlay subtle"><div className="modal small">Opening {opening}…</div></div>}
+      {(opening || busy) && !pwAsk && <div className="overlay subtle"><div className="modal small">{busy || `Opening ${opening}…`}</div></div>}
       {pwAsk && <PasswordPrompt name={pwAsk.name} wrong={pwAsk.wrong} onSubmit={pwAsk.submit} onCancel={pwAsk.cancel} />}
+      {extracting && view && <ExtractDialog count={view.entries.length} initialRange={extracting.range}
+        onExtract={extract} onCancel={() => setExtracting(null)} />}
+      {unsavedAsk && file && (
+        <UnsavedDialog name={file.name}
+          onCancel={() => setUnsavedAsk(null)}
+          onDiscard={() => { const { then } = unsavedAsk; setUnsavedAsk(null); dispatch({ type: 'saved' }); then(); }}
+          onSave={async () => { const { then } = unsavedAsk; setUnsavedAsk(null); if (await save()) then(); }} />
+      )}
       {printing && (
         <div className="overlay">
           <div className="modal small" data-testid="print-progress">

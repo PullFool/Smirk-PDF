@@ -54,6 +54,87 @@ export function onOpenFile(cb) {
   return () => nw.App.removeListener('open', handler);
 }
 
+/**
+ * Writes a file without ever leaving a half-written one behind: write a temp file next
+ * to it, then rename over the target.
+ */
+export function writeFile(p, bytes) {
+  if (!isNW) { downloadInBrowser(baseName(p), bytes); return; }
+  const tmp = `${p}.pdfool-tmp`;
+  fs.writeFileSync(tmp, bytes);
+  try {
+    fs.renameSync(tmp, p);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    if (e.code === 'EPERM' || e.code === 'EBUSY') throw new Error(`${baseName(p)} is open in another program. Close it there and try again.`);
+    throw e;
+  }
+}
+
+function downloadInBrowser(name, bytes) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
+/** "name.pdf" in dir, or "name (2).pdf", "name (3).pdf"… if that exists already. */
+export function freePath(dir, name) {
+  if (!isNW) return name;
+  const ext = name.match(/\.[^.]+$/)?.[0] ?? '';
+  const stem = name.slice(0, name.length - ext.length);
+  let p = pathMod.join(dir, name);
+  for (let n = 2; fs.existsSync(p); n++) p = pathMod.join(dir, `${stem} (${n})${ext}`);
+  return p;
+}
+
+export const dirName = (p) => (isNW ? pathMod.dirname(p) : '');
+
+// The e2e test cannot click through Windows' own dialogs, so it may answer them here.
+const testAnswer = (kind) => window.__pdfoolTestDialogs?.[kind];
+
+/** Windows "Save as" dialog. Resolves with the chosen path, or null if cancelled. */
+export function saveDialog(defaultName, startDir) {
+  if (testAnswer('saveAs') !== undefined) return Promise.resolve(testAnswer('saveAs'));
+  if (!isNW) return Promise.resolve(defaultName);
+  return chooseWith({ nwsaveas: defaultName, nwworkingdir: startDir, accept: '.pdf' }, (p) => (/\.pdf$/i.test(p) ? p : `${p}.pdf`));
+}
+
+/** Windows folder picker. Resolves with the folder, or null if cancelled. */
+export function folderDialog(startDir) {
+  if (testAnswer('folder') !== undefined) return Promise.resolve(testAnswer('folder'));
+  if (!isNW) return Promise.resolve('');
+  return chooseWith({ nwdirectory: '', nwworkingdir: startDir }, (p) => p);
+}
+
+function chooseWith(attrs, finish) {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null) input.setAttribute(k, v);
+    input.addEventListener('change', () => resolve(input.value ? finish(input.value) : null), { once: true });
+    input.addEventListener('cancel', () => resolve(null), { once: true });
+    input.click();
+  });
+}
+
+/**
+ * Lets the app stop the window from closing (unsaved changes). The handler gets a
+ * function that really closes the window.
+ */
+export function onCloseRequest(handler) {
+  if (!isNW) {
+    const h = (e) => { if (handler(null) === false) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }
+  const win = nw.Window.get();
+  const h = () => handler(() => win.close(true));
+  win.on('close', h);
+  return () => win.removeListener('close', h);
+}
+
 export function setTitle(t) {
   document.title = t;
   if (isNW) nw.Window.get().title = t;
