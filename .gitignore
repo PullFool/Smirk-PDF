@@ -4,3 +4,6 @@ out/
 public/pdfjs/
 *.log
 .env
+build/Smirk PDF/
+*.exe
+*-Portable.zip

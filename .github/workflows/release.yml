@@ -1,0 +1,100 @@
+name: Release
+
+# Push a tag like v0.1.0 to build the Windows installer and publish it on the Releases page.
+# "Run workflow" on the Actions tab builds it too (as a downloadable artifact, no release).
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+# Read-only by default: the build job runs third-party npm code.
+# Only the release job, which creates the GitHub release, can write.
+permissions:
+  contents: read
+
+env:
+  NW_VERSION: '0.92.0'
+  # From https://dl.nwjs.io/v0.92.0/SHASUMS256.txt
+  NW_SHA256: 'b6a551fd25941538842d997acb67cfc5424130387431c6f7b0d8d593e9d7d2e6'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Version from tag
+        env:
+          REF_NAME: ${{ github.ref_name }}   # via env, never pasted into the script
+        run: |
+          $ver = $env:REF_NAME.TrimStart('v')
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') { $ver = (Get-Content package.json | ConvertFrom-Json).version }
+          "VERSION=$ver" >> $env:GITHUB_ENV
+          Write-Host "Version $ver"
+
+      - name: Install, test and build
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+
+      - name: Download NW.js
+        run: |
+          $zip = "nwjs.zip"
+          Invoke-WebRequest "https://dl.nwjs.io/v$env:NW_VERSION/nwjs-v$env:NW_VERSION-win-x64.zip" -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:NW_SHA256) { throw "NW.js checksum mismatch: $hash" }
+          Expand-Archive $zip -DestinationPath nwjs
+
+      - name: Package app
+        run: node scripts/package-win.mjs --nw "nwjs/nwjs-v$env:NW_VERSION-win-x64" --out "build/Smirk PDF" --version $env:VERSION
+
+      - name: Build installer
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /DMyAppVersion="$env:VERSION" "/DSourceDir=build\Smirk PDF" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Compress-Archive -Path "build\Smirk PDF\*" -DestinationPath "Smirk-PDF-Windows-Portable.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Smirk-PDF-Windows
+          path: |
+            Smirk-PDF-Setup.exe
+            Smirk-PDF-Windows-Portable.zip
+
+  release:
+    needs: [build-windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Smirk-PDF-Windows
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Smirk PDF ${{ github.ref_name }}
+          files: |
+            Smirk-PDF-Setup.exe
+            Smirk-PDF-Windows-Portable.zip
+          body: |
+            ## Downloads
+            | File | |
+            |---|---|
+            | `Smirk-PDF-Setup.exe` | Recommended. Installs for your user (no admin), adds a Start menu entry, and adds Smirk PDF to "Open with" for PDF files. |
+            | `Smirk-PDF-Windows-Portable.zip` | No install: extract and run `Smirk PDF.exe`. |
+
+            To open PDFs with Smirk PDF by default: right-click a PDF → Open with → Choose another app → Smirk PDF → Always.
+            Windows may show "Windows protected your PC" because the app is not code-signed: click **More info → Run anyway**.
