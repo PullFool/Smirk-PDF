@@ -42,9 +42,11 @@ Name: "pdfassoc"; Description: "Add Smirk PDF to ""Open with"" for PDF files"; G
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"
+; AppUserModelID: the same fixed ID the app gives its window (src/platform.js), so the
+; taskbar button and pins use this shortcut's icon.
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; AppUserModelID: "PullFool.SmirkPDF"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; AppUserModelID: "PullFool.SmirkPDF"; Tasks: desktopicon
 
 ; Windows does not let installers make themselves the default app any more; this registers
 ; Smirk PDF for .pdf so it shows in "Open with" and in Settings > Default apps, where the

@@ -222,6 +222,56 @@ export function installedFonts() {
   return fontList;
 }
 
+// ---- taskbar identity ------------------------------------------------------------
+// NW.js gives its window a generated AppUserModelID (nwjs._nwjs_<hash>.<profile>.Default)
+// that no shortcut carries, so Windows cannot find an icon for the taskbar button and
+// shows a blank page. Giving the window a fixed ID, the same one the installer puts on
+// its shortcuts (installer.iss), plus our exe as the relaunch icon, fixes the button and
+// pinning. Done from PowerShell because it needs the Windows shell API; input comes in
+// through environment variables, never pasted into the script.
+export const APP_USER_MODEL_ID = 'PullFool.SmirkPDF';
+const TASKBAR_SCRIPT = `
+$src = @'
+using System; using System.Runtime.InteropServices;
+[StructLayout(LayoutKind.Sequential, Pack = 4)] public struct PKEY { public Guid fmtid; public uint pid; }
+[StructLayout(LayoutKind.Explicit, Size = 24)] public struct PV { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr p; }
+[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IPS { int GetCount(out uint c); int GetAt(uint i, out PKEY k); int GetValue(ref PKEY k, out PV v); int SetValue(ref PKEY k, ref PV v); int Commit(); }
+public static class SmirkTaskbar {
+  [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid riid, out IPS s);
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  static void Set(IPS s, uint pid, string val) {
+    PKEY k = new PKEY(); k.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); k.pid = pid;
+    PV v = new PV(); v.vt = 31; v.p = Marshal.StringToCoTaskMemUni(val); s.SetValue(ref k, ref v); }
+  public static int Apply(uint procId, string id, string exe, string name) {
+    int n = 0;
+    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p);
+      if (p == procId && IsWindowVisible(h)) { Guid g = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"); IPS s;
+        if (SHGetPropertyStoreForWindow(h, ref g, out s) == 0) {
+          Set(s, 2, "\\"" + exe + "\\""); Set(s, 4, name); Set(s, 3, exe + ",0"); Set(s, 5, id); n++; } }
+      return true; }, IntPtr.Zero);
+    return n; } }
+'@
+Add-Type -TypeDefinition $src
+$n = 0
+foreach ($p in Get-Process | Where-Object { $_.Path -eq $env:SMIRK_EXE }) { $n += [SmirkTaskbar]::Apply([uint32]$p.Id, $env:SMIRK_AUMID, $env:SMIRK_EXE, 'Smirk PDF') }
+$n`;
+
+/** Sets the taskbar identity of our window (installed or portable app only). */
+export function fixTaskbarIdentity() {
+  if (!isNW || process.platform !== 'win32') return;
+  if (pathMod.basename(process.execPath).toLowerCase() !== 'smirk pdf.exe') return; // dev: nw.exe
+  const encoded = btoa(String.fromCharCode(...new Uint8Array(new Uint16Array([...TASKBAR_SCRIPT].map((c) => c.charCodeAt(0))).buffer)));
+  const child = req('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+    windowsHide: true,
+    env: { ...process.env, SMIRK_EXE: process.execPath, SMIRK_AUMID: APP_USER_MODEL_ID },
+  });
+  child.on('error', () => {}); // only the icon would stay blank
+}
+
 // ---- default PDF app -------------------------------------------------------------
 // Windows does not let an app make itself the default; it can only send the user to the
 // Default apps page. The installer registers Smirk PDF (installer.iss), so these keys say

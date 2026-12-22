@@ -26,7 +26,7 @@ import { buildDocument, buildExtract, fontCanShow, loadForWrite } from './save.j
 import { fontFile } from './fonts.js';
 import {
   baseName, dirName, folderDialog, freePath, launchFiles, onCloseRequest, onOpenFile, prefs, readPath, readPicked,
-  defaultPdfApp, installedFonts, openDefaultAppsSettings, readFontFile, recent, saveDialog, setTitle, systemFont, writeFile,
+  defaultPdfApp, fixTaskbarIdentity, installedFonts, openDefaultAppsSettings, readFontFile, recent, saveDialog, setTitle, systemFont, writeFile,
 } from './platform.js';
 
 let docSeq = 0;
@@ -500,6 +500,8 @@ export default function App() {
     }, 500);
     return () => clearTimeout(t);
   }, [opening, pwAsk, startTour]);
+
+  useEffect(() => { const t = setTimeout(fixTaskbarIdentity, 500); return () => clearTimeout(t); }, []);
 
   // First start of the installed app, after the tour: offer to become the default PDF app.
   // Asked once; Windows' own Default apps page does the rest.
