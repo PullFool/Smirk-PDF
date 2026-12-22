@@ -2,7 +2,7 @@
 // photographed signature). The last few are kept so they can be reused.
 
 const KEY = 'pdfool.signatures';
-const MAX_SAVED = 5;
+const MAX_SAVED = 10;
 const MAX_SIDE = 1000; // px; plenty for a signature, keeps saved PDFs small
 
 /**
@@ -66,7 +66,10 @@ export const savedSignatures = {
   },
   add(sig) {
     const list = [sig, ...this.list().filter((s) => s.src !== sig.src)].slice(0, MAX_SAVED);
-    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* storage full: just not remembered */ }
+    // Pictures can be large: if storage is full, drop the oldest until the new one fits.
+    while (list.length) {
+      try { localStorage.setItem(KEY, JSON.stringify(list)); return; } catch { list.pop(); }
+    }
   },
   remove(src) {
     localStorage.setItem(KEY, JSON.stringify(this.list().filter((s) => s.src !== src)));

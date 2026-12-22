@@ -42,7 +42,7 @@ The pen button shows the annotation tools:
 - Text: click on the page and type (Enter for a new line, Ctrl+Enter or click away to finish)
 - Today's date, already typed in
 - Signature: draw one, or use a picture of one (the white paper can be made see-through);
-  the last five are remembered
+  the last ten are remembered
 - Highlight, freehand drawing, box, arrow, with a choice of colour, text size and line width
 
 Click a mark to select it, drag to move it, drag the corner of a signature to resize it,
