@@ -146,6 +146,13 @@ async function drawAnnots(doc, page, annots, getFont) {
   for (const a of annots) {
     switch (a.type) {
       case 'text': {
+        if (a.cover) {
+          // "Edit text": hide the page's own words under a box in the paper's colour.
+          const c = a.cover;
+          const [cx, cy] = localToPdf(a, c.x0, c.y1); // drawRectangle starts at the bottom-left
+          page.drawRectangle({ x: cx, y: cy, width: c.x1 - c.x0, height: c.y1 - c.y0, rotate: degrees(a.rot), color: hex(c.color) });
+        }
+        if (!a.text.trim()) break; // the words were deleted: only the cover stays
         const font = await getFont(a);
         for (const { line, y } of textLines(a)) {
           if (!line) continue;
@@ -166,7 +173,9 @@ async function drawAnnots(doc, page, annots, getFont) {
         break;
       }
       case 'image': {
-        const img = await doc.embedPng(dataUrlBytes(a.src));
+        // Photos stay JPEG (much smaller); drawings and pictures with see-through parts are PNG.
+        const bytes = dataUrlBytes(a.src);
+        const img = a.src.startsWith('data:image/jpeg') ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
         const [px, py] = localToPdf(a, 0, a.h); // drawImage places the bottom-left corner
         page.drawImage(img, { x: px, y: py, width: a.w, height: a.h, rotate: degrees(a.rot) });
         break;

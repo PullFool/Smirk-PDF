@@ -260,6 +260,8 @@ input:focus { border-color: var(--accent); }
 .annot-layer.mode-draw { cursor: crosshair; }
 .annot-layer.mode-draw .annot-hit { pointer-events: none; }
 .annot-layer.placing { cursor: copy; }
+.annot-layer.mode-edit { cursor: text; }
+.edit-hover { fill: rgb(224 83 61 / 0.12); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
 .annot-handle { pointer-events: all; cursor: nwse-resize; }
 .text-editor {
   position: absolute;

@@ -41,18 +41,23 @@ The pen button shows the annotation tools:
 
 - Text: click on the page and type (Enter for a new line, Ctrl+Enter or click away to finish)
   in any font installed in Windows, with bold, italic and underline
+- Edit text: click a line that is already in the PDF and type new words. The old line is
+  covered with the paper's colour and the new text uses the same size, colour and (as
+  close as Windows has) font. The old words are still in the file under the cover, so
+  copy-paste or search may still find them; this is not for hiding secrets
 - Today's date, already typed in
 - Signature: draw one, or use a picture of one (the white paper can be made see-through);
   the last ten are remembered
+- Picture: a logo or photo (PNG, JPEG, ...); photos stay JPEG so the file stays small
 - Highlight, freehand drawing, box, arrow, with a choice of colour, text size and line width
 
-Click a mark to select it, drag to move it, drag the corner of a signature to resize it,
+Click a mark to select it, drag to move it, drag the corner of a signature or picture to resize it,
 double-click text to change it, Delete to remove it, Esc to go back to selecting. All of
 it can be undone.
 
 On Save the marks are drawn into the pages, so any PDF reader shows and prints them, but
-they cannot be edited as marks afterwards (in PDFool or elsewhere). Text uses Windows'
-Arial, so characters like ₱ and ñ work.
+they cannot be edited as marks afterwards (in PDFool or elsewhere). If the chosen font has
+no ₱, ñ or other character, that text falls back to Arial.
 
 ## Tutorial
 

@@ -107,11 +107,12 @@ try {
     if (ch !== seen.at(-1)) {
       seen.push(ch);
       if (ch === 'highlight' || ch === 'save') await shot(`0-tour-before-${ch}`);
+      if (ch === 'image') { await sleep(4500); await shot('0-tour-image'); }
     }
     return ch === 'END';
   }, 240000);
   console.log(`  (${Math.round((Date.now() - t0) / 1000)} s: ${seen.join(' > ')})`);
-  assert.deepEqual(seen, ['open', 'pages', 'rotate', 'delete', 'merge', 'split', 'text', 'highlight', 'signature', 'save', 'END']);
+  assert.deepEqual(seen, ['open', 'pages', 'rotate', 'delete', 'merge', 'split', 'text', 'edittext', 'highlight', 'signature', 'image', 'save', 'END']);
   assert.deepEqual(await js('return window.__pdfoolTourErrors ?? []'), [], 'no chapter failed');
   await find(tid('welcome'));
   assert.equal(await js('return document.title'), 'PDFool');
@@ -523,6 +524,29 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   await keys('\uE00C');
   assert.equal(await count('.tool.active[data-testid="tool-select"]'), 1);
 
+  step('edit text: click a line of the page, change it; the old words are covered');
+  await click(tid('tool-edittext'));
+  await drag([at(b, 0.2, 0.15), at(b, 0.21, 0.16)]); // pass over the line first: it is outlined
+  await find(tid('edit-hover'));
+  await drag([at(b, 0.15, 0.165)]);
+  const oldLine = await until('editor', () => js('return document.querySelector(\'[data-testid="text-editor"]\')?.value'));
+  assert.equal(oldLine, 'This sample has five pages.');
+  await type(tid('text-editor'), `${CTRL}a${NULL}This sample has six pages.`);
+  await keys(CTRL, ENTER);
+  await until('replaced', () => js(`return [...document.querySelectorAll('[data-page="1"] [data-annot="text"]')]
+    .some((g) => g.textContent === 'This sample has six pages.' && g.querySelector('[data-cover]'))`));
+  assert.equal(await js('return document.querySelector(\'[data-page="1"] [data-cover]\').getAttribute("fill")'), '#ffffff', 'paper colour');
+  const inkColor = await js(`return [...document.querySelectorAll('[data-page="1"] [data-annot="text"]')]
+    .find((g) => g.querySelector('[data-cover]')).querySelector('text').getAttribute('fill')`);
+  assert.ok(parseInt(inkColor.slice(1, 3), 16) < 60, `dark text like the page's (${inkColor})`);
+  await shot('12b-edit-text');
+
+  step('picture: pick a JPEG, click to place it');
+  await type(tid('image-input'), join(FILES, 'sig.jpg'));
+  await until('image tool on', async () => (await count('.tool.active[data-testid="tool-image"]')) === 1);
+  await drag([at(b, 0.3, 0.75)]);
+  await until('picture placed', async () => (await marks('image')) === 2);
+
   step('print includes the marks');
   await js('window.__printed = null; window.print = () => { window.__printed = document.querySelectorAll("#print-root img").length; }');
   await click(tid('print'));
@@ -548,7 +572,9 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   assert.ok(Math.abs(first.transform[5] - expectY) < 4, `y ${first.transform[5]} ≈ ${expectY}`);
   const ops = (await p1.getOperatorList()).fnArray;
   assert.ok(ops.includes(pdfjs.OPS.paintImageXObject), 'signature image drawn');
-  assert.equal(await count('[data-page="1"] [data-annot]'), 7, 'marks still editable while the file is open');
+  assert.equal(await count('[data-page="1"] [data-annot]'), 9, 'marks still editable while the file is open');
+  assert.ok(strs.includes('This sample has six pages.'), 'edited line saved');
+  assert.ok(readFileSync(join(FILES, 'annotated.pdf')).includes('/DCTDecode'), 'the photo stays JPEG');
   assert.ok(strs.includes('Bold Times'));
   const saved1 = (await saved('annotated.pdf')).getPage(0).node.Resources().lookup(PDFName.of('Font'));
   const baseFonts = saved1.keys().map((k) => saved1.lookup(k).lookup(PDFName.of('BaseFont')).toString());

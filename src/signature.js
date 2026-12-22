@@ -60,6 +60,22 @@ export async function imageToSignature(blob, removeWhite) {
   return trimCanvas(canvas);
 }
 
+/**
+ * A picture for the Image tool, made smaller if huge. Photos (JPEG) stay JPEG so saved
+ * PDFs stay small; other pictures become PNG, keeping see-through parts.
+ */
+export async function imageToPicture(blob) {
+  const bitmap = await createImageBitmap(blob);
+  const k = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * k));
+  canvas.height = Math.max(1, Math.round(bitmap.height * k));
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const jpeg = /jpe?g/i.test(blob.type);
+  return { src: canvas.toDataURL(jpeg ? 'image/jpeg' : 'image/png', 0.9), aspect: canvas.height / canvas.width };
+}
+
 export const savedSignatures = {
   list() {
     try { return JSON.parse(localStorage.getItem(KEY)) ?? []; } catch { return []; }

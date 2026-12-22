@@ -145,3 +145,31 @@ test('underline: a line under each line of text', async () => {
   assert.equal(await paths(plain), 0);
   assert.equal(await paths(under), 2, 'one line per text line');
 });
+
+test('edit text: the cover is drawn under the new words; deleting all words leaves the cover', async () => {
+  const { replacementFor } = await import('../src/textedit.js');
+  const page = await blankPdf((p) => p.drawText('Old words', { x: 100, y: 700, size: 20 }));
+  const item = { str: 'Old words', transform: [20, 0, 0, 20, 100, 700], width: 90, fontName: 'f' };
+  const r = replacementFor(item, { ascent: 0.9, descent: -0.2 }, { id: 'r', font: { family: 'Arial' }, cover: '#fefefe' });
+  const edited = await saveWith(page, [{ ...r, text: 'New words' }]);
+  const strs = (await edited.page.getTextContent()).items.map((i) => i.str);
+  assert.ok(strs.includes('New words'), JSON.stringify(strs));
+  const ops = (await edited.page.getOperatorList()).fnArray;
+  const fill = ops.indexOf(pdfjs.OPS.fill);
+  const lastText = ops.lastIndexOf(pdfjs.OPS.showText);
+  assert.ok(fill >= 0 && fill < lastText, 'cover painted before the new text');
+  const at = await textOnScreen(edited.page, edited.viewport, 'New words');
+  const old = await textOnScreen(edited.page, edited.viewport, 'Old words');
+  assert.ok(Math.abs(at.x - old.x) < 0.5 && Math.abs(at.y - old.y) < 0.5, 'same baseline as the old text');
+
+  const deleted = await saveWith(page, [{ ...r, text: '' }]);
+  const dops = (await deleted.page.getOperatorList()).fnArray;
+  assert.ok(dops.includes(pdfjs.OPS.fill), 'cover still drawn');
+});
+
+test('JPEG pictures stay JPEG in the file', async () => {
+  // Smallest valid baseline JPEG (1x1 grey).
+  const jpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+  const { out } = await saveWith(await blankPdf(), [{ id: 'i', type: 'image', x: 50, y: 500, rot: 0, w: 40, h: 40, src: jpg }]);
+  assert.ok(Buffer.from(out).includes('/DCTDecode'), 'embedded as JPEG');
+});

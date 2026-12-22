@@ -125,6 +125,23 @@ export const CHAPTERS = [
     },
   },
   {
+    id: 'edittext', since: '0.1.0',
+    title: 'Change the page’s own text',
+    text: 'Pick Edit text and click a line: it is covered in the paper’s colour and you type the new words in the same size and font.',
+    async run(d, api) {
+      await annotTools(d, api);
+      await showPage(d, api, 2);
+      await d.click(tid('tool-edittext'));
+      d.spot(d.$(page(2)));
+      await d.tap(layer(2), 0.25, 0.185);
+      await d.el(tid('text-editor'));
+      await d.wait(700);
+      await d.type(tid('text-editor'), 'Sales went up in every region this year.', { speed: 45 });
+      await finishText(d);
+      await d.wait(700);
+    },
+  },
+  {
     id: 'highlight', since: '0.1.0',
     title: 'Highlight and draw',
     text: 'Highlight text, draw freehand, or add boxes and arrows. Choose the colour and size in the bar above.',
@@ -163,6 +180,20 @@ export const CHAPTERS = [
       await d.click(tid('sig-ok'), { spot: false });
       d.spot(d.$(page(4)));
       await d.tap(layer(4), 0.35, 0.27);
+      await d.wait(900);
+    },
+  },
+  {
+    id: 'image', since: '0.1.0',
+    title: 'Add a picture',
+    text: 'Pick Picture, choose a logo or photo, and click where it goes. Drag its corner to make it bigger or smaller.',
+    async run(d, api) {
+      await annotTools(d, api);
+      await showPage(d, api, 2);
+      await d.click(tid('tool-image'), { real: false });
+      api.pickDemoPicture();
+      d.spot(d.$(page(2)));
+      await d.tap(layer(2), 0.72, 0.42);
       await d.wait(900);
     },
   },

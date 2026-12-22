@@ -34,6 +34,23 @@ export const demoDocument = () => build([
   { title: 'Sign-off', lines: ['Approved by:'] },
 ]);
 
+/** A made-up company logo for the Picture chapter (PNG data URL). */
+export function demoPicture() {
+  const c = document.createElement('canvas');
+  c.width = 360; c.height = 160;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1f6feb';
+  g.beginPath(); g.roundRect(0, 0, 360, 160, 24); g.fill();
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.arc(80, 80, 44, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1f6feb';
+  g.beginPath(); g.arc(80, 80, 24, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 54px Arial';
+  g.fillText('ACME', 148, 100);
+  return { src: c.toDataURL('image/png'), aspect: c.height / c.width, width: 150 };
+}
+
 export const demoAppendix = () => build([
   { title: 'Appendix A', lines: ['Pages from another PDF.'], color: rgb(0.2, 0.45, 0.8) },
   { title: 'Appendix B', lines: ['Merged into the report.'], color: rgb(0.2, 0.45, 0.8) },

@@ -34,3 +34,5 @@ export const IconHighlight = (p) => <Svg {...p}><path d="M9 14l-3 3v3h3l3-3" /><
 export const IconPen = (p) => <Svg {...p}><path d="M3 19c4 0 4-6 8-6s3 5 7 5 3-9 3-9" /></Svg>;
 export const IconBox = (p) => <Svg {...p}><rect x="4" y="6" width="16" height="12" rx="1" /></Svg>;
 export const IconArrow = (p) => <Svg {...p}><path d="M5 19L19 5M10 5h9v9" /></Svg>;
+export const IconEditText = (p) => <Svg {...p}><path d="M4 7V5h10v2M9 5v12M7 17h4" /><path d="M14 20l1-3 5-5 2 2-5 5z" /></Svg>;
+export const IconImage = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M21 16l-5-5-8 8" /></Svg>;

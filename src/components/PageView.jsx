@@ -19,6 +19,7 @@ function PageView({ entry, pdf, sources, index, width, height, scale, getText, m
   const [textReady, setTextReady] = useState(0); // bumps each time the text layer is rebuilt
   const items = useRef(null);
   const handledSeq = useRef(-1);
+  const pageRef = useRef(null); // the pdf.js page once loaded (font names for Edit text)
 
   // Render only pages within a screen or two of what is visible.
   useEffect(() => {
@@ -47,6 +48,7 @@ function PageView({ entry, pdf, sources, index, width, height, scale, getText, m
     (async () => {
       const page = await pdf.getPage(entry.page + 1);
       if (cancelled) return;
+      pageRef.current = page;
       const viewport = page.getViewport({ scale, rotation: norm(page.rotate + entry.rot) });
       const dpr = window.devicePixelRatio || 1;
       let out = dpr;
@@ -126,12 +128,22 @@ function PageView({ entry, pdf, sources, index, width, height, scale, getText, m
     }
   }, [matches, activeId, activeSeq, textReady]);
 
+  // What Edit text needs from this page: its text, real font names, and the picture.
+  const pageText = entry.blank ? null : {
+    content: async () => (await getText(entry.page)).content,
+    fontName: (id) => {
+      const objs = pageRef.current?.commonObjs;
+      try { return objs?.has(id) ? objs.get(id)?.name ?? '' : ''; } catch { return ''; }
+    },
+    canvas: () => canvasHolder.current?.querySelector('canvas') ?? null,
+  };
+
   return (
     <div ref={boxRef} className="page" data-testid="page" data-page={index + 1}
       style={{ width: width * scale, height: height * scale }}>
       <div ref={canvasHolder} className="canvas-holder" />
       <div ref={textRef} className="textLayer" />
-      {near && <AnnotLayer entry={entry} viewport={entryViewport(entry, sources, scale)} ann={ann} />}
+      {near && <AnnotLayer entry={entry} viewport={entryViewport(entry, sources, scale)} ann={ann} pageText={pageText} />}
     </div>
   );
 }

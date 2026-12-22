@@ -7,11 +7,12 @@ import Welcome from './components/Welcome.jsx';
 import PasswordPrompt from './components/PasswordPrompt.jsx';
 import { ExtractDialog, UnsavedDialog } from './components/Dialogs.jsx';
 import AnnotBar from './components/AnnotBar.jsx';
+import { imageToPicture } from './signature.js';
 import SignatureDialog from './components/SignatureDialog.jsx';
 import Tour from './components/Tour.jsx';
 import { CHAPTERS } from './tour/chapters.js';
 import { whatToShow } from './tour/schedule.js';
-import { demoAppendix, demoDocument } from './tour/demo.js';
+import { demoAppendix, demoDocument, demoPicture } from './tour/demo.js';
 import { version as APP_VERSION } from '../package.json';
 import { addAnnot, hasAnnots, removeAnnot, replaceAnnot } from './annots.js';
 import { loadPdf, PasswordResponses } from './pdf.js';
@@ -81,6 +82,7 @@ export default function App() {
   const viewer = useRef(null);
   const fileInput = useRef(null);
   const insertInput = useRef(null);
+  const imageInput = useRef(null);
   const pendingGoTo = useRef(null);
 
   const dirty = !!file && !file.demo && hist.entries !== hist.saved;
@@ -362,7 +364,8 @@ export default function App() {
     : style;
 
   const ann = useMemo(() => ({
-    tool, style, signature,
+    tool, style, fonts,
+    placing: signature, // the signature or picture the next click puts down
     selected: annSel,
     editing,
     select: (entryId, annotId) => setAnnSel({ entryId, annotId }),
@@ -380,6 +383,13 @@ export default function App() {
       const { entryId, annot, isNew } = live.current.editing;
       setEditing(null);
       const text = raw.replace(/\s+$/, '');
+      if (!text.trim() && annot.cover) {
+        // Edit text with every word deleted: keep the cover, so the words are gone from view.
+        if (isNew) edit((l) => addAnnot(l, entryId, { ...annot, text: '' }));
+        else edit((l) => replaceAnnot(l, entryId, { ...annot, text: '' }));
+        setToolState('select');
+        return;
+      }
       if (!text.trim()) {
         if (!isNew) edit((l) => removeAnnot(l, entryId, annot.id)); // emptied: remove it
         return;
@@ -390,7 +400,7 @@ export default function App() {
       setAnnSel({ entryId, annotId: annot.id });
     },
     cancelText: () => setEditing(null),
-  }), [tool, style, signature, annSel, editing, edit, ensureWritable]);
+  }), [tool, style, fonts, signature, annSel, editing, edit, ensureWritable]);
 
   const toggleAnnotBar = () => setAnnotBar((on) => {
     prefs.set('annotBar', !on);
@@ -437,6 +447,7 @@ export default function App() {
     resetUi,
     goTo: (i) => goTo(i),
     showAnnotBar: () => setAnnotBar(true),
+    pickDemoPicture: () => { setSignature(demoPicture()); setToolState('image'); },
     showSidebar: () => setSidebar(true),
   };
 
@@ -668,12 +679,24 @@ export default function App() {
     <div className="app">
       <input ref={fileInput} type="file" accept=".pdf,application/pdf" hidden onChange={onPicked} data-testid="file-input" />
       <input ref={insertInput} type="file" accept=".pdf,application/pdf" hidden onChange={onInsertPicked} data-testid="insert-input" />
+      <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" hidden data-testid="image-input"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            setSignature({ ...(await imageToPicture(f)), width: 200 });
+            setTool('image');
+          } catch {
+            setError(`“${f.name}” is not a picture PDFool can read.`);
+          }
+        }} />
       <Toolbar view={view} page={curPage} onHelp={openTour} zoom={zoom} targets={targets} actions={actions}
         edit={{ dirty, canUndo: hist.past.length > 0, canRedo: hist.future.length > 0 }} />
       {view && annotBar && (
         <AnnotBar tool={tool} setTool={setTool} style={barStyle} setStyle={setStyle} fonts={fonts}
           selectedType={selectedAnnot?.type ?? null} onDeleteSelected={removeSelectedAnnot}
-          onSignature={() => setSigAsk(true)} />
+          onSignature={() => setSigAsk(true)} onImage={() => imageInput.current?.click()} />
       )}
       {error && (
         <div className="banner error" data-testid="error" role="alert">

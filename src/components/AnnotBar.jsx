@@ -1,6 +1,6 @@
 import { fontFile } from '../fonts.js';
 import {
-  IconArrow, IconBox, IconDate, IconHighlight, IconPen, IconPointer, IconSign, IconText, IconTrash,
+  IconArrow, IconBox, IconDate, IconEditText, IconHighlight, IconImage, IconPen, IconPointer, IconSign, IconText, IconTrash,
 } from './icons.jsx';
 
 export const COLORS = ['#000000', '#1a2a6c', '#d32f2f', '#2e7d32', '#ef6c00'];
@@ -10,9 +10,11 @@ export const LINE_WIDTHS = [1, 2, 3, 5, 8];
 
 const TOOLS = [
   { id: 'select', title: 'Select / move (Esc)', icon: IconPointer },
+  { id: 'edittext', title: 'Edit the page’s text: click a line', icon: IconEditText },
   { id: 'text', title: 'Add text: click on the page', icon: IconText },
   { id: 'date', title: 'Add today’s date: click on the page', icon: IconDate },
   { id: 'signature', title: 'Add a signature', icon: IconSign },
+  { id: 'image', title: 'Add a picture (logo, photo)', icon: IconImage },
   { id: 'highlight', title: 'Highlight: drag over the area', icon: IconHighlight },
   { id: 'ink', title: 'Draw freehand', icon: IconPen },
   { id: 'rect', title: 'Box: drag', icon: IconBox },
@@ -20,7 +22,7 @@ const TOOLS = [
 ];
 
 /** Second toolbar row: annotation tools, colour and size. */
-export default function AnnotBar({ tool, setTool, style, setStyle, fonts, selectedType, onDeleteSelected, onSignature }) {
+export default function AnnotBar({ tool, setTool, style, setStyle, fonts, selectedType, onDeleteSelected, onSignature, onImage }) {
   // Colour/size apply to the tool in use, or to the selected mark when selecting.
   const kind = tool === 'select' ? selectedType : tool;
   const isText = kind === 'text' || kind === 'date';
@@ -38,7 +40,7 @@ export default function AnnotBar({ tool, setTool, style, setStyle, fonts, select
     <div className="annot-bar" data-testid="annot-bar">
       {TOOLS.map(({ id, title, icon: Icon }) => (
         <button key={id} type="button" className={`tool${tool === id ? ' active' : ''}`} title={title} aria-label={title}
-          data-testid={`tool-${id}`} onClick={() => (id === 'signature' ? onSignature() : setTool(id))}>
+          data-testid={`tool-${id}`} onClick={() => (id === 'signature' ? onSignature() : id === 'image' ? onImage() : setTool(id))}>
           <Icon />
         </button>
       ))}
@@ -68,7 +70,8 @@ export default function AnnotBar({ tool, setTool, style, setStyle, fonts, select
       )}
       {isText && (
         <select value={style.size} onChange={(e) => setStyle({ size: Number(e.target.value) })} title="Text size" data-testid="text-size">
-          {TEXT_SIZES.map((s) => <option key={s} value={s}>{s} pt</option>)}
+          {/* Edit text keeps the page's own size (e.g. 16 or 10.5), so list it too. */}
+          {[...new Set([...TEXT_SIZES, style.size])].sort((x, y) => x - y).map((s) => <option key={s} value={s}>{s} pt</option>)}
         </select>
       )}
       {hasLine && (
@@ -88,6 +91,8 @@ export default function AnnotBar({ tool, setTool, style, setStyle, fonts, select
         {tool === 'select' && (selectedType ? 'Drag to move. Double-click text to edit.' : 'Click a mark to select it.')}
         {(tool === 'text' || tool === 'date') && 'Click where the text should go.'}
         {tool === 'signature' && 'Click where the signature should go.'}
+        {tool === 'image' && 'Click where the picture should go.'}
+        {tool === 'edittext' && 'Click a line of the page’s text to change it. (The old words stay in the file, under a cover.)'}
         {tool === 'highlight' && 'Drag over what to highlight.'}
         {tool === 'ink' && 'Hold the mouse button and draw.'}
         {(tool === 'rect' || tool === 'arrow') && 'Drag on the page.'}
