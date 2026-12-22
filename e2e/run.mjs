@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { makeSamples } from './samples.mjs';
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const [SCRATCH] = process.argv.slice(2);
@@ -127,13 +128,13 @@ try {
   await find(tid('welcome'));
   assert.equal(await js('return document.title'), 'Smirk PDF');
   assert.equal(await js('return localStorage.getItem("pdfool.signatures")'), null, 'the demo signature is not kept');
-  assert.equal(await js('return localStorage.getItem("pref:tourSeenVersion")'), '"0.1.0"');
+  assert.equal(await js('return localStorage.getItem("pref:tourSeenVersion")'), JSON.stringify(VERSION));
 
   step('after an update the new chapters play as What\'s new; then nothing on the next start');
   await js('localStorage.setItem("pref:tourSeenVersion", JSON.stringify("0.0.9"))');
   await restartApp();
   await find(tid('tour'), 20000);
-  await until('what\'s new heading', () => js('return document.querySelector(".tour-kicker").textContent === "What\'s new in Smirk PDF 0.1.0"'));
+  await until('what\'s new heading', () => js(`return document.querySelector(".tour-kicker").textContent === "What's new in Smirk PDF ${VERSION}"`));
   await click(tid('tour-skip'));
   await until('closed', async () => (await count(tid('tour'))) === 0);
   await restartApp();
