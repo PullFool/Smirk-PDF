@@ -127,7 +127,7 @@ export const CHAPTERS = [
   {
     id: 'edittext', since: '0.1.0',
     title: 'Change the page’s own text',
-    text: 'Pick Edit text and click a line, then type the new words. PDFool matches the size and font as closely as it can, but it may not be perfect, so check the page before saving.',
+    text: 'Pick Edit text and click a line, then type the new words. Smirk PDF matches the size and font as closely as it can, but it may not be perfect, so check the page before saving.',
     async run(d, api) {
       await annotTools(d, api);
       await showPage(d, api, 2);

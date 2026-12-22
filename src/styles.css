@@ -185,6 +185,7 @@ input:focus { border-color: var(--accent); }
 /* ---- welcome ---- */
 .welcome { flex: 1; display: grid; place-items: center; padding: 24px; }
 .welcome-card { width: min(560px, 100%); text-align: center; }
+.welcome-logo { display: block; margin: 0 auto 10px; filter: drop-shadow(0 4px 12px rgb(0 0 0 / 0.35)); }
 .welcome h1 { font-size: 34px; margin: 0 0 4px; letter-spacing: 0.5px; }
 .welcome .primary { display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; font-size: 15px; margin: 16px 0 28px; }
 .recent { text-align: left; }

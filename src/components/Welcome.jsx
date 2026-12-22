@@ -1,10 +1,12 @@
 import { IconFile, IconOpen } from './icons.jsx';
+import logo from '../assets-logo.png';
 
 export default function Welcome({ recentFiles, onOpen, onOpenPath, onForget }) {
   return (
     <div className="welcome" data-testid="welcome">
       <div className="welcome-card">
-        <h1>PDFool</h1>
+        <img className="welcome-logo" src={logo} alt="" width="112" height="112" />
+        <h1>Smirk PDF</h1>
         <p className="muted">Open a PDF, or drop one anywhere in this window.</p>
         <button type="button" className="primary" onClick={onOpen} data-testid="welcome-open">
           <IconOpen /> Open PDF…

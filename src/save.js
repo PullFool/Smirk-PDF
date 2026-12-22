@@ -18,7 +18,7 @@ export async function loadForWrite(bytes) {
     return await PDFDocument.load(bytes, { updateMetadata: false });
   } catch (e) {
     if (e instanceof EncryptedPDFError || /encrypt/i.test(e?.message)) {
-      throw new NotEditableError('This PDF is password-protected or locked against changes, so PDFool cannot save changes to it.');
+      throw new NotEditableError('This PDF is password-protected or locked against changes, so Smirk PDF cannot save changes to it.');
     }
     throw e;
   }

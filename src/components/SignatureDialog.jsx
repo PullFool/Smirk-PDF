@@ -61,7 +61,7 @@ export default function SignatureDialog({ onPick, onCancel }) {
       setImage({ file, sig });
     } catch (e) {
       setImage(null);
-      setError(e.message?.includes('decode') || e.name === 'InvalidStateError' ? 'That file is not a picture PDFool can read.' : e.message);
+      setError(e.message?.includes('decode') || e.name === 'InvalidStateError' ? 'That file is not a picture Smirk PDF can read.' : e.message);
     }
   };
 

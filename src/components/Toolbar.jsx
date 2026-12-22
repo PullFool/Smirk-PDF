@@ -61,7 +61,7 @@ export default function Toolbar({ view, page, zoom, edit, targets, actions, onHe
         <Btn title="Print (Ctrl+P)" onClick={a.print} testid="print"><IconPrint /></Btn>
       </>}
       {!view && <span className="grow" />}
-      <Btn title="Tutorial: how to use PDFool" onClick={onHelp} testid="help"><span className="help-q">?</span></Btn>
+      <Btn title="Tutorial: how to use Smirk PDF" onClick={onHelp} testid="help"><span className="help-q">?</span></Btn>
     </header>
   );
 }

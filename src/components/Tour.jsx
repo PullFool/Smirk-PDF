@@ -78,7 +78,7 @@ export default function Tour({ plan, version, api, onDone }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  const heading = plan.mode === 'new' ? `What's new in PDFool ${version}` : 'Welcome to PDFool';
+  const heading = plan.mode === 'new' ? `What's new in Smirk PDF ${version}` : 'Welcome to Smirk PDF';
   return (
     <div className="tour" data-testid="tour" data-chapter={ch.id}>
       <div className="tour-shield" onPointerDown={(e) => e.preventDefault()} />

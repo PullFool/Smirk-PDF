@@ -233,7 +233,7 @@ export default function App() {
     return false;
   }), []);
 
-  useEffect(() => { setTitle(file ? `${dirty ? '● ' : ''}${file.name} - PDFool` : 'PDFool'); }, [file, dirty]);
+  useEffect(() => { setTitle(file ? `${dirty ? '● ' : ''}${file.name} - Smirk PDF` : 'Smirk PDF'); }, [file, dirty]);
 
   // ---- editing ----------------------------------------------------------------
   /** pdf-lib must be able to rewrite every source, or edits could never be saved. */
@@ -688,7 +688,7 @@ export default function App() {
             setSignature({ ...(await imageToPicture(f)), width: 200 });
             setTool('image');
           } catch {
-            setError(`“${f.name}” is not a picture PDFool can read.`);
+            setError(`“${f.name}” is not a picture Smirk PDF can read.`);
           }
         }} />
       <Toolbar view={view} page={curPage} onHelp={openTour} zoom={zoom} targets={targets} actions={actions}

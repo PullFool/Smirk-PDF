@@ -160,7 +160,7 @@ function EditWarning({ annot, viewport }) {
     <div className={`edit-warning${below ? ' below' : ''}`} data-testid="edit-warning" role="status"
       style={{ left: Math.max(4, left), top: below ? top + lineHeight + 6 : top - 6 }}>
       <strong>Heads up:</strong> the new text may not match the original exactly (font, spacing or
-      position), and text PDFool cannot safely remove stays hidden under the cover. Check the page
+      position), and text Smirk PDF cannot safely remove stays hidden under the cover. Check the page
       before you save.
     </div>
   );

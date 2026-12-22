@@ -115,7 +115,7 @@ try {
   assert.deepEqual(seen, ['open', 'pages', 'rotate', 'delete', 'merge', 'split', 'text', 'edittext', 'highlight', 'signature', 'image', 'save', 'END']);
   assert.deepEqual(await js('return window.__pdfoolTourErrors ?? []'), [], 'no chapter failed');
   await find(tid('welcome'));
-  assert.equal(await js('return document.title'), 'PDFool');
+  assert.equal(await js('return document.title'), 'Smirk PDF');
   assert.equal(await js('return localStorage.getItem("pdfool.signatures")'), null, 'the demo signature is not kept');
   assert.equal(await js('return localStorage.getItem("pref:tourSeenVersion")'), '"0.1.0"');
 
@@ -123,7 +123,7 @@ try {
   await js('localStorage.setItem("pref:tourSeenVersion", JSON.stringify("0.0.9"))');
   await restartApp();
   await find(tid('tour'), 20000);
-  await until('what\'s new heading', () => js('return document.querySelector(".tour-kicker").textContent === "What\'s new in PDFool 0.1.0"'));
+  await until('what\'s new heading', () => js('return document.querySelector(".tour-kicker").textContent === "What\'s new in Smirk PDF 0.1.0"'));
   await click(tid('tour-skip'));
   await until('closed', async () => (await count(tid('tour'))) === 0);
   await restartApp();
@@ -146,7 +146,7 @@ try {
   assert.equal(await count(tid('thumb')), 5);
   assert.equal(await count(tid('error')), 0, 'old error cleared');
   await until('first page drawn', () => js('return !!document.querySelector(\'[data-page="1"] canvas\')'));
-  assert.match(await js('return document.title'), /^sample\.pdf - PDFool$/);
+  assert.match(await js('return document.title'), /^sample\.pdf - Smirk PDF$/);
   await sleep(500);
   await shot('2-open');
 
@@ -244,7 +244,7 @@ try {
   await shot('7-password');
   await type(tid('pdf-password'), '1234');
   await click(tid('password-ok'));
-  await until('locked.pdf open', async () => /^locked\.pdf - PDFool$/.test(await js('return document.title')));
+  await until('locked.pdf open', async () => /^locked\.pdf - Smirk PDF$/.test(await js('return document.title')));
   await waitText(tid('page-count'), /\/ 5/);
 
   step('sidebar toggles with F4');
@@ -271,7 +271,7 @@ try {
 
   step('edit: open a fresh copy of the sample');
   await open('sample.pdf');
-  await until('sample open', async () => /^sample\.pdf - PDFool$/.test(await title()));
+  await until('sample open', async () => /^sample\.pdf - Smirk PDF$/.test(await title()));
   await click(tid('fit-page'));
 
   step('rotate page 1: it turns wide, the title shows unsaved changes; undo and redo');
@@ -315,7 +315,7 @@ try {
   await dialogs({ saveAs: join(FILES, 'edited.pdf') });
   await keys(CTRL, '\uE008', 's'); // Ctrl+Shift+S
   await waitText(tid('notice'), /Saved edited\.pdf/);
-  assert.match(await title(), /^edited\.pdf - PDFool$/, 'saved: no unsaved mark');
+  assert.match(await title(), /^edited\.pdf - Smirk PDF$/, 'saved: no unsaved mark');
   let out = await saved('edited.pdf');
   assert.deepEqual(sizesOf(out), [PORTRAIT, LANDSCAPE, LANDSCAPE, LANDSCAPE, PORTRAIT, PORTRAIT, PORTRAIT, LANDSCAPE, PORTRAIT]);
   assert.deepEqual(out.getPages().map((p) => p.getRotation().angle), [0, 90, 0, 0, 0, 0, 0, 0, 0]);
@@ -325,7 +325,7 @@ try {
   await click(tid('delete-pages'));
   await waitText(tid('page-count'), /\/ 8/);
   await keys(CTRL, 's');
-  await until('saved again', async () => /^edited\.pdf - PDFool$/.test(await title()));
+  await until('saved again', async () => /^edited\.pdf - Smirk PDF$/.test(await title()));
   out = await saved('edited.pdf');
   assert.equal(out.getPageCount(), 8, 'blank page gone from the file');
 
@@ -394,7 +394,7 @@ try {
 
   step('annotate: open the sample, the annotation tools are shown');
   await open('sample.pdf');
-  await until('sample open', async () => /^sample\.pdf - PDFool$/.test(await title()));
+  await until('sample open', async () => /^sample\.pdf - Smirk PDF$/.test(await title()));
   await click(tid('fit-page'));
   await find(tid('annot-bar'));
   await sleep(300);
@@ -559,7 +559,7 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   await dialogs({ saveAs: join(FILES, 'annotated.pdf') });
   await keys(CTRL, '\uE008', 's');
   await waitText(tid('notice'), /Saved annotated\.pdf/);
-  assert.match(await title(), /^annotated\.pdf - PDFool$/);
+  assert.match(await title(), /^annotated\.pdf - Smirk PDF$/);
   const doc = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(join(FILES, 'annotated.pdf'))), useSystemFonts: false, standardFontDataUrl: join(APP, 'node_modules/pdfjs-dist/standard_fonts/').replace(/\\/g, '/') }).promise;
   const p1 = await doc.getPage(1);
   const items = (await p1.getTextContent()).items;
@@ -595,7 +595,7 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
 
   step('? replays the tour; Esc ends it and the open document comes back with its changes');
   await open('sample.pdf');
-  await until('sample open', async () => /^sample\.pdf - PDFool$/.test(await title()));
+  await until('sample open', async () => /^sample\.pdf - Smirk PDF$/.test(await title()));
   await click(tid('rotate-right'));
   await until('dirty', async () => /^● sample\.pdf/.test(await title()));
   await click(tid('help'));
@@ -603,11 +603,11 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   await until('second chapter', () => js('return document.querySelector(\'[data-testid="tour"]\')?.dataset.chapter === "pages"'), 30000);
   await keys('\uE00C'); // Esc
   await until('tour gone', async () => (await count(tid('tour'))) === 0);
-  await until('document back', async () => /^● sample\.pdf - PDFool$/.test(await title()));
+  await until('document back', async () => /^● sample\.pdf - Smirk PDF$/.test(await title()));
   await waitText(tid('page-count'), /\/ 5/);
   assert.equal(await pageShape(1), 'wide', 'the rotation is still there');
   await keys(CTRL, 'z');
-  await until('undo still works', async () => /^sample\.pdf - PDFool$/.test(await title()));
+  await until('undo still works', async () => /^sample\.pdf - Smirk PDF$/.test(await title()));
 
   console.log('\nE2E PASSED');
 } catch (e) {

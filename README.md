@@ -1,4 +1,4 @@
-# PDFool
+# Smirk PDF
 
 A PDF reader (and, in later phases, editor) for Windows. NW.js + React, with
 [pdf.js](https://mozilla.github.io/pdf.js/) for drawing pages. Everything runs locally:
@@ -7,7 +7,7 @@ no network access, no accounts.
 ## What it does (phase 1: reader)
 
 - Open a PDF from the toolbar (Ctrl+O), by dropping it on the window, from **Recent**,
-  or from the command line / "Open with" (`PDFool.exe file.pdf`)
+  or from the command line / "Open with" (`Smirk PDF.exe file.pdf`)
 - Page thumbnails (F4), page number box, Home / End
 - Zoom: in / out (Ctrl+= / Ctrl+-, Ctrl+mouse wheel), fit width (Ctrl+2),
   fit page (Ctrl+0), actual size (Ctrl+1)
@@ -44,7 +44,7 @@ The pen button shows the annotation tools:
 - Edit text: click a line that is already in the PDF and type new words, in the same size,
   colour and (as close as Windows has) font. A warning says so while you edit: the result
   may not match the original exactly. On Save the old characters are taken out of the
-  page; where PDFool cannot do that safely (unusual fonts, text inside embedded forms) they
+  page; where Smirk PDF cannot do that safely (unusual fonts, text inside embedded forms) they
   stay in the file under a cover in the paper's colour, so check before sharing secrets
 - Today's date, already typed in
 - Signature: draw one, or use a picture of one (the white paper can be made see-through);
@@ -57,7 +57,7 @@ double-click text to change it, Delete to remove it, Esc to go back to selecting
 it can be undone.
 
 On Save the marks are drawn into the pages, so any PDF reader shows and prints them, but
-they cannot be edited as marks afterwards (in PDFool or elsewhere). If the chosen font has
+they cannot be edited as marks afterwards (in Smirk PDF or elsewhere). If the chosen font has
 no ₱, ñ or other character, that text falls back to Arial.
 
 ## Tutorial
@@ -66,6 +66,14 @@ On the first start a short animated tour plays over a sample PDF (it never touch
 files). The **?** button replays it. After an update, only the chapters for new features
 play, as "What's new": each chapter in `src/tour/chapters.js` says which version brought
 its feature (`since`), so add a chapter with each new feature.
+
+## Name and logo
+
+The app is called Smirk PDF (it began as "PDFool"). The internal package name and storage
+keys stay `pdfool`, because NW.js keeps settings and saved signatures under that name;
+changing it would lose them. The logo's original is `build/logo-source.png`; `public/icon.png`
+(window), `build/icon.ico` (installer) and `src/assets-logo.png` (start screen) are made
+from it with transparent corners.
 
 ## Develop
 
