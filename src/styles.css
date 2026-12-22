@@ -10,7 +10,33 @@
   --viewer-bg: #3a3d42;
   --hit: rgb(255 200 0 / 0.45);
   --hit-active: rgb(255 110 0 / 0.65);
+  --hover: #343941;
+  --error: #ff8a7a;
+  --banner: #4a2420;
+  --banner-line: #6b302a;
+  --banner-info: #1f3a2e;
+  --banner-info-line: #2c5a45;
   color-scheme: dark;
+}
+
+/* Follows Windows' light/dark app setting (Settings > Personalization > Colors). */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f3f4f6;
+    --panel: #ffffff;
+    --panel-2: #eceef1;
+    --line: #d3d7dd;
+    --text: #1d2025;
+    --muted: #5d636c;
+    --viewer-bg: #d8dbe0;
+    --hover: #e1e4e8;
+    --error: #c0392b;
+    --banner: #fde4df;
+    --banner-line: #f2b3a8;
+    --banner-info: #e1f3e8;
+    --banner-info-line: #a8d6bb;
+    color-scheme: light;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -30,7 +56,7 @@ button {
   padding: 6px 12px;
   cursor: pointer;
 }
-button:hover:not(:disabled) { background: #343941; }
+button:hover:not(:disabled) { background: var(--hover); }
 button:disabled { opacity: 0.4; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button.primary:hover:not(:disabled) { background: #ec6550; }
@@ -46,7 +72,7 @@ input {
 }
 input:focus { border-color: var(--accent); }
 .muted { color: var(--muted); }
-.error { color: #ff8a7a; }
+.error { color: var(--error); }
 
 .app { display: flex; flex-direction: column; height: 100%; }
 
@@ -75,7 +101,7 @@ input:focus { border-color: var(--accent); }
   border-radius: 6px;
 }
 .tool:hover:not(:disabled) { background: var(--panel-2); }
-.tool.active { background: var(--panel-2); border-color: var(--line); color: #fff; }
+.tool.active { background: var(--panel-2); border-color: var(--line); color: var(--text); }
 .sep { width: 1px; height: 22px; background: var(--line); margin: 0 6px; }
 .grow { flex: 1; }
 .pagebox { display: flex; align-items: center; gap: 6px; color: var(--muted); }
@@ -88,11 +114,11 @@ input:focus { border-color: var(--accent); }
   align-items: center;
   gap: 12px;
   padding: 8px 14px;
-  background: #4a2420;
-  border-bottom: 1px solid #6b302a;
+  background: var(--banner);
+  border-bottom: 1px solid var(--banner-line);
 }
 
-.banner.info { background: #1f3a2e; border-bottom-color: #2c5a45; }
+.banner.info { background: var(--banner-info); border-bottom-color: var(--banner-info-line); }
 
 .field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
 .field input { color: var(--text); font-size: 14px; }
@@ -251,7 +277,7 @@ input:focus { border-color: var(--accent); }
 .annot-bar .font-pick { max-width: 190px; }
 .annot-bar .style-btn { width: 30px; font-size: 15px; font-family: Georgia, serif; }
 .swatch { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
-.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
 
 .annot-layer { position: absolute; inset: 0; overflow: visible; touch-action: none; }
 /* Selecting: the page text stays selectable; only the marks themselves catch the mouse. */

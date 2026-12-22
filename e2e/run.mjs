@@ -596,6 +596,24 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   assert.ok(baseFonts.some((n) => /Arial/.test(n)), `Arial for the rest: ${baseFonts}`);
   await doc.destroy();
 
+  step('follows Windows\' light / dark setting');
+  const scheme = (value) => wd('POST', '/goog/cdp/execute', { cmd: 'Emulation.setEmulatedMedia', params: { features: [{ name: 'prefers-color-scheme', value }] } });
+  const bodyBg = () => js('return getComputedStyle(document.body).backgroundColor');
+  const systemBg = await bodyBg(); // whatever this PC is set to
+  await scheme('dark');
+  await until('dark theme', async () => (await bodyBg()) === 'rgb(27, 29, 33)');
+  await scheme('light');
+  await until('light theme', async () => (await bodyBg()) === 'rgb(243, 244, 246)');
+  await shot('13-light-theme');
+  await click(tid('tool-edittext'));
+  await drag([at(b, 0.15, 0.165)]);
+  await find(tid('edit-warning'));
+  await shot('13b-light-edit');
+  await keys('\uE00C');
+  await keys('\uE00C');
+  await scheme('');
+  await until('back to the PC\'s setting', async () => (await bodyBg()) === systemBg);
+
   step('rotating a page with marks turns them with it');
   await js('document.querySelectorAll(\'[data-testid="thumb"]\')[0].click()');
   await click(tid('rotate-right'));
