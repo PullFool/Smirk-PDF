@@ -40,6 +40,7 @@ from other files are copied in. Password-protected PDFs can be read but not edit
 The pen button shows the annotation tools:
 
 - Text: click on the page and type (Enter for a new line, Ctrl+Enter or click away to finish)
+  in any font installed in Windows, with bold, italic and underline
 - Today's date, already typed in
 - Signature: draw one, or use a picture of one (the white paper can be made see-through);
   the last ten are remembered
@@ -52,6 +53,13 @@ it can be undone.
 On Save the marks are drawn into the pages, so any PDF reader shows and prints them, but
 they cannot be edited as marks afterwards (in PDFool or elsewhere). Text uses Windows'
 Arial, so characters like ₱ and ñ work.
+
+## Tutorial
+
+On the first start a short animated tour plays over a sample PDF (it never touches your
+files). The **?** button replays it. After an update, only the chapters for new features
+play, as "What's new": each chapter in `src/tour/chapters.js` says which version brought
+its feature (`since`), so add a chapter with each new feature.
 
 ## Develop
 
