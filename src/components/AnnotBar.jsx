@@ -1,3 +1,4 @@
+import { fontFile } from '../fonts.js';
 import {
   IconArrow, IconBox, IconDate, IconHighlight, IconPen, IconPointer, IconSign, IconText, IconTrash,
 } from './icons.jsx';
@@ -19,7 +20,7 @@ const TOOLS = [
 ];
 
 /** Second toolbar row: annotation tools, colour and size. */
-export default function AnnotBar({ tool, setTool, style, setStyle, selectedType, onDeleteSelected, onSignature }) {
+export default function AnnotBar({ tool, setTool, style, setStyle, fonts, selectedType, onDeleteSelected, onSignature }) {
   // Colour/size apply to the tool in use, or to the selected mark when selecting.
   const kind = tool === 'select' ? selectedType : tool;
   const isText = kind === 'text' || kind === 'date';
@@ -27,6 +28,11 @@ export default function AnnotBar({ tool, setTool, style, setStyle, selectedType,
   const hasLine = kind === 'ink' || kind === 'rect' || kind === 'arrow';
   const palette = isHighlight ? HIGHLIGHTS : COLORS;
   const colorKey = isHighlight ? 'highlight' : 'color';
+  const font = style.font;
+  // Bold / italic only where the font has that file, so the PDF looks like the screen.
+  const has = (bold, italic) => !fonts.length || !!fontFile(fonts, font.family, bold, italic) || (!bold && !italic);
+  const families = fonts.length ? fonts.map((f) => f.family) : [font.family];
+  if (!families.includes(font.family)) families.unshift(font.family);
 
   return (
     <div className="annot-bar" data-testid="annot-bar">
@@ -41,6 +47,25 @@ export default function AnnotBar({ tool, setTool, style, setStyle, selectedType,
         <button key={c} type="button" className={`swatch${style[colorKey] === c ? ' on' : ''}`} style={{ background: c }}
           title="Colour" aria-label={`Colour ${c}`} data-testid="swatch" onClick={() => setStyle({ [colorKey]: c })} />
       ))}
+      {isText && (
+        <select value={font.family} title="Font" data-testid="font-family" className="font-pick"
+          onChange={(e) => setStyle({ font: { family: e.target.value, bold: false, italic: false, underline: !!font.underline } })}>
+          {families.map((f) => <option key={f} value={f} style={{ fontFamily: `"${f}"` }}>{f}</option>)}
+        </select>
+      )}
+      {isText && (
+        <>
+          <button type="button" className={`tool style-btn${font.bold ? ' active' : ''}`} title="Bold" aria-label="Bold"
+            aria-pressed={font.bold} data-testid="font-bold" disabled={!has(!font.bold, font.italic)}
+            onClick={() => setStyle({ font: { ...font, bold: !font.bold } })}><b>B</b></button>
+          <button type="button" className={`tool style-btn${font.italic ? ' active' : ''}`} title="Italic" aria-label="Italic"
+            aria-pressed={font.italic} data-testid="font-italic" disabled={!has(font.bold, !font.italic)}
+            onClick={() => setStyle({ font: { ...font, italic: !font.italic } })}><i>I</i></button>
+          <button type="button" className={`tool style-btn${font.underline ? ' active' : ''}`} title="Underline" aria-label="Underline"
+            aria-pressed={!!font.underline} data-testid="font-underline"
+            onClick={() => setStyle({ font: { ...font, underline: !font.underline } })}><u>U</u></button>
+        </>
+      )}
       {isText && (
         <select value={style.size} onChange={(e) => setStyle({ size: Number(e.target.value) })} title="Text size" data-testid="text-size">
           {TEXT_SIZES.map((s) => <option key={s} value={s}>{s} pt</option>)}

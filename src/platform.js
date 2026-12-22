@@ -2,6 +2,7 @@
 // (`npm run dev`, handy for working on the UI).
 
 /* global nw */
+import { parseFontList } from './fonts.js';
 const isNW = typeof nw !== 'undefined';
 const req = isNW ? window.require : null;
 const fs = isNW ? req('fs') : null;
@@ -183,4 +184,45 @@ export function systemFont() {
     try { fontCache = new Uint8Array(fs.readFileSync(pathMod.join(dir, name))); break; } catch { /* try the next */ }
   }
   return fontCache;
+}
+
+/**
+ * The fonts installed in Windows (both for everyone and for this user), as families with
+ * their style files (fonts.js). Read once from the registry, through PowerShell so names
+ * in any language come through intact. Outside the desktop app: just Arial, no files.
+ */
+let fontList;
+const FONT_SCRIPT = [
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+  '$o = @()',
+  "foreach ($h in 'HKLM:', 'HKCU:') {",
+  "  $k = Get-Item \"$h\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts\" -ErrorAction SilentlyContinue",
+  '  if ($k) { foreach ($n in $k.GetValueNames()) { $o += ,@($n, [string]$k.GetValue($n)) } }',
+  '}',
+  'ConvertTo-Json -Compress -InputObject $o',
+].join('\n');
+export function installedFonts() {
+  const arialOnly = [{ family: 'Arial', files: {} }];
+  if (!isNW) return Promise.resolve(arialOnly);
+  fontList ??= new Promise((resolve) => {
+    let out = '';
+    const child = req('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', FONT_SCRIPT], { windowsHide: true });
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('error', () => resolve(arialOnly));
+    child.on('exit', () => {
+      try {
+        const dir = pathMod.join(process.env.WINDIR || 'C:\\Windows', 'Fonts');
+        const list = parseFontList(JSON.parse(out), dir, pathMod.join);
+        resolve(list.length ? list : arialOnly);
+      } catch {
+        resolve(arialOnly);
+      }
+    });
+  });
+  return fontList;
+}
+
+/** Bytes of a font file, or null if it cannot be read. */
+export function readFontFile(p) {
+  try { return isNW ? new Uint8Array(fs.readFileSync(p)) : null; } catch { return null; }
 }

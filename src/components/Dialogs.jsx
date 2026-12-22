@@ -31,7 +31,7 @@ export function ExtractDialog({ count, initialRange, onExtract, onCancel }) {
         </label>
         {error && <p className="error" data-testid="extract-error">{error}</p>}
         <div className="row">
-          <button type="button" onClick={onCancel}>Cancel</button>
+          <button type="button" onClick={onCancel} data-testid="extract-cancel">Cancel</button>
           <button type="submit" className="primary" data-testid="extract-ok">Extract…</button>
         </div>
       </form>

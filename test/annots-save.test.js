@@ -100,3 +100,48 @@ test('signature image, highlight, box, ink and arrow are drawn', async () => {
   assert.ok(resources.get(PDFName.of('ExtGState')), 'highlight transparency set up');
   assert.ok(ops.fnArray.filter((f) => f === OPS.constructPath).length >= 4, 'paths for box, highlight, ink, arrow');
 });
+
+// ---- chosen fonts ----
+const WIN = 'C:/Windows/Fonts/';
+const haveFonts = ['timesbd.ttf', 'georgia.ttf'].every((f) => existsSync(WIN + f)) && fontBytes;
+const fontFor = ({ family, bold }) => {
+  const file = { 'Times New Roman': bold ? 'timesbd.ttf' : 'times.ttf', Georgia: 'georgia.ttf' }[family];
+  return file ? { key: file, bytes: readFileSync(WIN + file) } : null;
+};
+async function fontsUsed(annots) {
+  const bytes = await blankPdf();
+  let l = sourcePages(0, 1);
+  for (const a of annots) l = addAnnot(l, l[0].id, a);
+  const out = await buildDocument([{ bytes }], l, { fontBytes, fontFor });
+  const doc = await PDFDocument.load(out);
+  const fonts = doc.getPage(0).node.Resources().lookup(PDFName.of('Font'));
+  return [...new Set(fonts.keys().map((k) => fonts.lookup(k).lookup(PDFName.of('BaseFont')).toString()))];
+}
+
+test('text keeps the font it was given, once per font', { skip: !haveFonts && 'needs Windows fonts' }, async () => {
+  const used = await fontsUsed([
+    text({ id: 'a', text: 'Bold title', font: { family: 'Times New Roman', bold: true, italic: false } }),
+    text({ id: 'b', text: 'Again', font: { family: 'Times New Roman', bold: true, italic: false } }),
+    text({ id: 'c', text: 'Plain' }),
+  ]);
+  assert.equal(used.length, 2, used.join());
+  assert.ok(used.some((n) => /TimesNewRoman.*Bold/.test(n)), used.join());
+  assert.ok(used.some((n) => /Arial/.test(n)), used.join());
+});
+
+test('a font without ₱ falls back to the default for that text only', { skip: !haveFonts && 'needs Windows fonts' }, async () => {
+  const used = await fontsUsed([
+    text({ id: 'a', text: 'Total ₱500', font: { family: 'Georgia', bold: false, italic: false } }),
+    text({ id: 'b', text: 'Total 500', font: { family: 'Georgia', bold: false, italic: false } }),
+  ]);
+  assert.ok(used.some((n) => /Georgia/.test(n)), `Georgia used where it can: ${used}`);
+  assert.ok(used.some((n) => /Arial/.test(n)), `Arial for the ₱ text: ${used}`);
+});
+
+test('underline: a line under each line of text', async () => {
+  const plain = await saveWith(await blankPdf(), [text({ text: 'Under' })]);
+  const under = await saveWith(await blankPdf(), [text({ text: 'Under\nlined', font: { family: 'Arial', underline: true } })]);
+  const paths = async (p) => (await p.page.getOperatorList()).fnArray.filter((f) => f === pdfjs.OPS.constructPath).length;
+  assert.equal(await paths(plain), 0);
+  assert.equal(await paths(under), 2, 'one line per text line');
+});

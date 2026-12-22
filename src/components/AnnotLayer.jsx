@@ -1,17 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
-import { annotId, arrowHead, axes, localToPdf, pdfToLocal, simplify, textLines, translate, TEXT_LINE } from '../annots.js';
+import {
+  annotId, arrowHead, axes, localToPdf, pdfToLocal, simplify, textLines, translate, TEXT_LINE, UNDERLINE_OFFSET, UNDERLINE_THICKNESS,
+} from '../annots.js';
 import { HIGHLIGHT_OPACITY } from '../save.js';
 
 const FONT = 'Arial, Helvetica, sans-serif';
+/** Keeps the pointer while dragging; events made by the tour have no real pointer to keep. */
+const capture = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { /* not a live pointer */ } };
 const DRAW_TOOLS = new Set(['highlight', 'rect', 'arrow', 'ink']);
 const today = () => new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
 
+/** CSS for a text mark's font (Arial when it has none, and as the fallback). */
+export const fontCss = (a) => ({
+  fontFamily: a.font?.family ? `"${a.font.family}", ${FONT}` : FONT,
+  fontWeight: a.font?.bold ? 700 : 400,
+  fontStyle: a.font?.italic ? 'italic' : 'normal',
+});
+
 let measureCtx;
+/** Width in PDF points of one line of a text annotation. */
+function lineWidth(a, line) {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  const f = fontCss(a);
+  measureCtx.font = `${f.fontStyle} ${f.fontWeight} ${a.size}px ${f.fontFamily}`;
+  return measureCtx.measureText(line).width;
+}
 /** Width in PDF points of the longest line of a text annotation. */
 export function textWidth(a) {
-  measureCtx ??= document.createElement('canvas').getContext('2d');
-  measureCtx.font = `${a.size}px ${FONT}`;
-  return Math.max(a.size * 0.5, ...a.text.split('\n').map((l) => measureCtx.measureText(l).width));
+  return Math.max(a.size * 0.5, ...a.text.split('\n').map((l) => lineWidth(a, l)));
 }
 const textHeight = (a) => a.size * (1 + (a.text.split('\n').length - 1) * TEXT_LINE + 0.2);
 
@@ -39,7 +55,13 @@ function Shape({ a, selected, hitWidth, onDown, onResizeDown, onDoubleClick }) {
         <g transform={`translate(${a.x} ${a.y}) rotate(${a.rot}) scale(1 -1)`} data-annot={a.type}>
           {a.type === 'text'
             ? textLines(a).map(({ line, y }, i) => (
-              <text key={i} x={0} y={y} fontSize={a.size} fill={a.color} fontFamily={FONT} style={{ whiteSpace: 'pre' }}>{line}</text>
+              <g key={i}>
+                <text x={0} y={y} fontSize={a.size} fill={a.color} style={{ whiteSpace: 'pre', ...fontCss(a) }}>{line}</text>
+                {a.font?.underline && line && (
+                  <line x1={0} x2={lineWidth(a, line)} y1={y + a.size * UNDERLINE_OFFSET} y2={y + a.size * UNDERLINE_OFFSET}
+                    stroke={a.color} strokeWidth={a.size * UNDERLINE_THICKNESS} data-underline="" />
+                )}
+              </g>
             ))
             : <image href={a.src} width={a.w} height={a.h} preserveAspectRatio="none" />}
           <rect {...hit} x={0} y={0} width={w} height={h} fill="transparent" />
@@ -112,7 +134,7 @@ function TextEditor({ annot, viewport, onCommit, onCancel }) {
   };
   return (
     <textarea ref={ref} className="text-editor" data-testid="text-editor" value={value} spellCheck={false}
-      style={{ left, top, fontSize: annot.size * viewport.scale, color: annot.color, lineHeight: TEXT_LINE }}
+      style={{ left, top, fontSize: annot.size * viewport.scale, color: annot.color, lineHeight: TEXT_LINE, ...fontCss(annot), textDecoration: annot.font?.underline ? 'underline' : 'none' }}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(true)}
       onPointerDown={(e) => e.stopPropagation()}
@@ -151,7 +173,7 @@ export default function AnnotLayer({ entry, viewport, ann }) {
     const rot = viewport.rotation;
     const { style } = ann;
     if (tool === 'text' || tool === 'date') {
-      ann.startText(entry.id, { id: annotId(), type: 'text', x, y, rot, size: style.size, color: style.color, text: tool === 'date' ? today() : '' }, true);
+      ann.startText(entry.id, { id: annotId(), type: 'text', x, y, rot, size: style.size, color: style.color, font: { ...style.font }, text: tool === 'date' ? today() : '' }, true);
       return;
     }
     if (tool === 'signature') {
@@ -164,7 +186,7 @@ export default function AnnotLayer({ entry, viewport, ann }) {
       return;
     }
     if (!DRAW_TOOLS.has(tool)) return;
-    svgRef.current.setPointerCapture(e.pointerId);
+    capture(svgRef.current, e);
     if (tool === 'ink') setDraft({ id: 'draft', type: 'ink', points: [[x, y]], color: style.color, width: style.width });
     else {
       setDraft({
@@ -180,13 +202,13 @@ export default function AnnotLayer({ entry, viewport, ann }) {
     e.stopPropagation();
     e.preventDefault();
     ann.select(entry.id, a.id);
-    e.currentTarget.setPointerCapture(e.pointerId);
+    capture(e.currentTarget, e);
     setDrag({ id: a.id, mode: 'move', start: toPdf(e), dx: 0, dy: 0 });
   };
   const onResizeDown = (e, a) => {
     e.stopPropagation();
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    capture(e.currentTarget, e);
     setDrag({ id: a.id, mode: 'resize', w: a.w });
   };
 

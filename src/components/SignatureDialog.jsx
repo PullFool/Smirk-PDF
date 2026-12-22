@@ -32,7 +32,7 @@ export default function SignatureDialog({ onPick, onCancel }) {
 
   const at = (e) => { const r = pad.current.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const down = (e) => {
-    pad.current.setPointerCapture(e.pointerId);
+    try { pad.current.setPointerCapture(e.pointerId); } catch { /* the tour's drawing has no live pointer */ }
     const ctx = pad.current.getContext('2d');
     const [x, y] = at(e);
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 0.01, y); ctx.stroke();

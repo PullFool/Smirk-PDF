@@ -8,6 +8,11 @@ import PasswordPrompt from './components/PasswordPrompt.jsx';
 import { ExtractDialog, UnsavedDialog } from './components/Dialogs.jsx';
 import AnnotBar from './components/AnnotBar.jsx';
 import SignatureDialog from './components/SignatureDialog.jsx';
+import Tour from './components/Tour.jsx';
+import { CHAPTERS } from './tour/chapters.js';
+import { whatToShow } from './tour/schedule.js';
+import { demoAppendix, demoDocument } from './tour/demo.js';
+import { version as APP_VERSION } from '../package.json';
 import { addAnnot, hasAnnots, removeAnnot, replaceAnnot } from './annots.js';
 import { loadPdf, PasswordResponses } from './pdf.js';
 import { createTextCache } from './textcache.js';
@@ -15,13 +20,16 @@ import { useSearch } from './useSearch.js';
 import { preparePrint, clearPrint } from './print.js';
 import { stepZoom } from './zoom.js';
 import * as P from './pages.js';
-import { buildDocument, buildExtract, loadForWrite } from './save.js';
+import { buildDocument, buildExtract, fontCanShow, loadForWrite } from './save.js';
+import { fontFile } from './fonts.js';
 import {
   baseName, dirName, folderDialog, freePath, launchFiles, onCloseRequest, onOpenFile, prefs, readPath, readPicked,
-  recent, saveDialog, setTitle, systemFont, writeFile,
+  installedFonts, readFontFile, recent, saveDialog, setTitle, systemFont, writeFile,
 } from './platform.js';
 
 let docSeq = 0;
+const DEFAULT_FONT = { family: 'Arial', bold: false, italic: false, underline: false };
+const DEFAULT_STYLE = { color: '#000000', highlight: '#ffeb3b', size: 12, width: 2, font: DEFAULT_FONT };
 const stem = (name) => name.replace(/\.pdf$/i, '');
 
 // Edit history: every edit stores the previous page list, so undo/redo are just moves
@@ -33,6 +41,7 @@ function history(h, a) {
     case 'undo': return h.past.length ? { ...h, entries: h.past.at(-1), past: h.past.slice(0, -1), future: [h.entries, ...h.future] } : h;
     case 'redo': return h.future.length ? { ...h, entries: h.future[0], past: [...h.past, h.entries], future: h.future.slice(1) } : h;
     case 'saved': return { ...h, saved: h.entries };
+    case 'restore': return a.hist;
     default: return h;
   }
 }
@@ -59,17 +68,22 @@ export default function App() {
   // Annotating
   const [annotBar, setAnnotBar] = useState(prefs.get('annotBar', true));
   const [tool, setToolState] = useState('select');
-  const [style, setStyleState] = useState(() => ({ color: '#000000', highlight: '#ffeb3b', size: 12, width: 2, ...prefs.get('annotStyle', {}) }));
+  const [style, setStyleState] = useState(() => ({ ...DEFAULT_STYLE, ...prefs.get('annotStyle', {}) }));
+  const [fonts, setFonts] = useState([]); // installed fonts, read when the tools are first shown
   const [annSel, setAnnSel] = useState(null);   // { entryId, annotId }
   const [editing, setEditing] = useState(null); // text being typed: { entryId, annot, isNew }
   const [signature, setSignature] = useState(null); // { src, aspect } placed by the signature tool
   const [sigAsk, setSigAsk] = useState(false);
+  // Tour: { mode, chapters } while playing. The tour works on a sample document; whatever
+  // was open (with its undo history) is put aside and comes back afterwards.
+  const [tour, setTour] = useState(null);
+  const tourStash = useRef(null);
   const viewer = useRef(null);
   const fileInput = useRef(null);
   const insertInput = useRef(null);
   const pendingGoTo = useRef(null);
 
-  const dirty = !!file && hist.entries !== hist.saved;
+  const dirty = !!file && !file.demo && hist.entries !== hist.saved;
 
   // What is on screen: the current page list plus everything needed to draw it.
   const view = useMemo(() => {
@@ -85,7 +99,7 @@ export default function App() {
 
   // Latest values for callbacks that outlive a render (dialogs, window close).
   const live = useRef({});
-  live.current = { file, hist, view, dirty, page, selected, editing };
+  live.current = { file, hist, view, dirty, page, selected, editing, opening };
 
   const search = useSearch(view, searchOpen ? query : '');
   const curPage = view ? Math.min(page, view.entries.length - 1) : 0;
@@ -204,6 +218,14 @@ export default function App() {
 
   // Closing the window with unsaved changes asks first.
   useEffect(() => onCloseRequest((closeNow) => {
+    if (live.current.endTour) {
+      // Closing mid-tour: put the user's document back, then treat it as usual.
+      const back = tourStash.current?.file;
+      live.current.endTour();
+      if (!(back?.file && back.hist.entries !== back.hist.saved)) { closeNow?.(); return true; }
+      if (closeNow) setUnsavedAsk({ then: closeNow });
+      return false;
+    }
     if (!live.current.dirty) { closeNow?.(); return true; }
     if (closeNow) setUnsavedAsk({ then: closeNow });
     return false;
@@ -297,8 +319,30 @@ export default function App() {
     setAnnSel(null);
   };
 
-  // Colour and size: for the next mark, and for the selected one if there is one.
+  useEffect(() => { if (annotBar && file && !fonts.length) installedFonts().then(setFonts); }, [annotBar, file, fonts.length]);
+
+  /** The font file for a text mark's font, for saving. Null: use the default (Arial). */
+  const fontFor = useCallback((font) => {
+    const p = fontFile(live.current.fonts ?? [], font.family, font.bold, font.italic);
+    const bytes = p && readFontFile(p);
+    return bytes ? { key: p, bytes } : null;
+  }, []);
+  live.current.fonts = fonts;
+  const saveOpts = async () => {
+    if (!live.current.fonts?.length) live.current.fonts = await installedFonts();
+    return { fontBytes: systemFont(), fontFor };
+  };
+
+  // Colour, size and font: for the next mark, and for the selected one if there is one.
   const setStyle = (patch) => {
+    if (patch.font && patch.font.family !== style.font.family) {
+      // Some fonts' makers forbid putting them in documents: say so rather than save Arial.
+      const f = fontFor(patch.font);
+      if (f && !fontCanShow(f.bytes, '')) {
+        setError(`“${patch.font.family}” cannot be used: its maker does not allow it to be put in PDF files.`);
+        return;
+      }
+    }
     setStyleState((s) => { const n = { ...s, ...patch }; prefs.set('annotStyle', n); return n; });
     const a = selectedAnnot;
     if (tool !== 'select' || !a) return;
@@ -307,10 +351,15 @@ export default function App() {
     else {
       if (patch.color && a.type !== 'image') next.color = patch.color;
       if (patch.size && a.type === 'text') next.size = patch.size;
+      if (patch.font && a.type === 'text') next.font = patch.font;
       if (patch.width && a.width !== undefined) next.width = patch.width;
     }
     if (JSON.stringify(next) !== JSON.stringify(a)) edit((l) => replaceAnnot(l, annSel.entryId, next));
   };
+  // With a mark selected, the bar shows that mark's colour, size and font.
+  const barStyle = selectedAnnot?.type === 'text'
+    ? { ...style, color: selectedAnnot.color, size: selectedAnnot.size, font: selectedAnnot.font ?? DEFAULT_FONT }
+    : style;
 
   const ann = useMemo(() => ({
     tool, style, signature,
@@ -349,6 +398,96 @@ export default function App() {
     return !on;
   });
 
+  // ---- tour -------------------------------------------------------------------
+  const resetUi = () => {
+    setExtracting(null); setSigAsk(false); setEditing(null); setToolState('select'); setAnnSel(null);
+    setSelected(new Set()); setSearchOpen(false);
+  };
+
+  const startTour = useCallback((plan) => {
+    if (live.current.tourOn) return;
+    // Everything the tour changes in storage (zoom, tools, a demo signature) is put back.
+    const saved = {};
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); saved[k] = localStorage.getItem(k); }
+    tourStash.current = { storage: saved, file: undefined };
+    setTour(plan);
+  }, []);
+
+  const openTour = () => startTour({ mode: 'tour', chapters: CHAPTERS });
+
+  const tourApi = {
+    demoOpen: () => !!live.current.file?.demo,
+    async openDemo() {
+      if (live.current.file?.demo) return;
+      const stash = tourStash.current;
+      if (stash.file === undefined) stash.file = { file: live.current.file, hist: live.current.hist, page: live.current.page };
+      const s = await loadSource({ name: 'Tour sample.pdf', path: null, bytes: await demoDocument() });
+      setFile({ id: ++docSeq, name: 'Tour sample.pdf', path: null, sources: [s], demo: true });
+      dispatch({ type: 'reset', entries: P.sourcePages(0, s.sizes.length) });
+      setPage(0);
+    },
+    async ensureDemo() { await tourApi.openDemo(); },
+    async insertDemo() {
+      const s = await loadSource({ name: 'Appendix.pdf', path: null, bytes: await demoAppendix() });
+      const after = live.current.hist.entries.length - 1;
+      const index = live.current.file.sources.length;
+      setFile((cur) => ({ ...cur, sources: [...cur.sources, s] }));
+      await edit((l) => P.insertSource(l, after, index, s.sizes.length), after + 1);
+    },
+    resetUi,
+    goTo: (i) => goTo(i),
+    showAnnotBar: () => setAnnotBar(true),
+    showSidebar: () => setSidebar(true),
+  };
+
+  const endTour = () => {
+    const stash = tourStash.current;
+    tourStash.current = null;
+    setTour(null);
+    resetUi();
+    const cur = live.current.file;
+    if (cur?.demo) {
+      cur.sources.forEach((s) => s.pdf.destroy());
+      const back = stash?.file;
+      if (back?.file) {
+        setFile(back.file);
+        dispatch({ type: 'restore', hist: back.hist });
+        setPage(back.page);
+        pendingGoTo.current = back.page;
+      } else {
+        setFile(null);
+        dispatch({ type: 'reset', entries: [] });
+      }
+    }
+    if (stash?.storage) {
+      localStorage.clear();
+      for (const [k, v] of Object.entries(stash.storage)) localStorage.setItem(k, v);
+    }
+    setAnnotBar(prefs.get('annotBar', true));
+    setSidebar(prefs.get('sidebar', true));
+    setZoom({ mode: prefs.get('zoomMode', 'width'), value: live.current.zoomValue ?? 1 });
+    setStyleState((st) => ({ ...st, ...prefs.get('annotStyle', {}) }));
+    prefs.set('tourSeenVersion', APP_VERSION);
+    setRecentFiles(recent.list());
+  };
+  live.current.endTour = tour ? endTour : null;
+  live.current.tourOn = !!tour;
+  live.current.zoomValue = zoom.value;
+
+  // First run: the whole tour. After an update: What's new. Waits for a file the app was
+  // opened with to finish loading, so the tour can put it aside and bring it back.
+  const pendingTour = useRef(whatToShow(CHAPTERS, prefs.get('tourSeenVersion', null), APP_VERSION));
+  useEffect(() => {
+    if (!pendingTour.current || opening || pwAsk) return undefined;
+    const t = setTimeout(() => {
+      if (live.current.opening || !pendingTour.current) return;
+      const plan = pendingTour.current;
+      pendingTour.current = null;
+      startTour(plan);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [opening, pwAsk, startTour]);
+
   // ---- saving -----------------------------------------------------------------
   /** Writes the document to path p. Returns true when saved. */
   const writeTo = useCallback(async (p) => {
@@ -356,7 +495,7 @@ export default function App() {
     if (!(await ensureWritable())) return false;
     setBusy('Saving…');
     try {
-      writeFile(p, await buildDocument(f.sources, h.entries, { fontBytes: systemFont() }));
+      writeFile(p, await buildDocument(f.sources, h.entries, await saveOpts()));
       // The page list still points at the original files' bytes (kept in memory), so
       // saving again later rebuilds from those and stays correct.
       setFile((cur) => ({ ...cur, path: p, name: baseName(p) }));
@@ -389,14 +528,14 @@ export default function App() {
         const p = await saveDialog(`${stem(f.name)} (pages ${P.formatRange(positions)}).pdf`, dir);
         if (!p) return;
         setBusy('Extracting…');
-        writeFile(p, await buildExtract(f.sources, positions.map((i) => v.entries[i]), { fontBytes: systemFont() }));
+        writeFile(p, await buildExtract(f.sources, positions.map((i) => v.entries[i]), await saveOpts()));
         setNotice(`Saved ${positions.length} page${positions.length === 1 ? '' : 's'} to ${baseName(p)}.`);
       } else {
         const folder = await folderDialog(dir);
         if (!folder) return;
         setBusy('Splitting…');
         for (const i of positions) {
-          writeFile(freePath(folder, `${stem(f.name)} - page ${i + 1}.pdf`), await buildExtract(f.sources, [v.entries[i]], { fontBytes: systemFont() }));
+          writeFile(freePath(folder, `${stem(f.name)} - page ${i + 1}.pdf`), await buildExtract(f.sources, [v.entries[i]], await saveOpts()));
         }
         setNotice(`Saved ${positions.length} PDF file${positions.length === 1 ? '' : 's'} to ${folder}.`);
       }
@@ -456,7 +595,7 @@ export default function App() {
     try {
       if (hasAnnots(v.entries)) {
         // Print exactly what Save would write: the marks drawn into the pages.
-        flat = await loadPdf(await buildDocument(v.sources, v.entries, { fontBytes: systemFont() })).promise;
+        flat = await loadPdf(await buildDocument(v.sources, v.entries, await saveOpts())).promise;
         const sizes = [];
         for (let i = 1; i <= flat.numPages; i++) {
           const vp = (await flat.getPage(i)).getViewport({ scale: 1 });
@@ -522,17 +661,17 @@ export default function App() {
     toggleSidebar, sidebarOpen: sidebar, goTo, zoomStep, zoomMode, search: openSearch, print,
     rotate: rotateTargets, remove: removeTargets, insertBlank: insertBlankPage, insertPdf,
     extract: () => setExtracting({ range: P.formatRange(targetPositions()) }),
-    toggleAnnot: toggleAnnotBar, annotOpen: annotBar,
+    toggleAnnot: toggleAnnotBar, annotOpen: annotBar, help: openTour,
   };
 
   return (
     <div className="app">
       <input ref={fileInput} type="file" accept=".pdf,application/pdf" hidden onChange={onPicked} data-testid="file-input" />
       <input ref={insertInput} type="file" accept=".pdf,application/pdf" hidden onChange={onInsertPicked} data-testid="insert-input" />
-      <Toolbar view={view} page={curPage} zoom={zoom} targets={targets} actions={actions}
+      <Toolbar view={view} page={curPage} onHelp={openTour} zoom={zoom} targets={targets} actions={actions}
         edit={{ dirty, canUndo: hist.past.length > 0, canRedo: hist.future.length > 0 }} />
       {view && annotBar && (
-        <AnnotBar tool={tool} setTool={setTool} style={style} setStyle={setStyle}
+        <AnnotBar tool={tool} setTool={setTool} style={barStyle} setStyle={setStyle} fonts={fonts}
           selectedType={selectedAnnot?.type ?? null} onDeleteSelected={removeSelectedAnnot}
           onSignature={() => setSigAsk(true)} />
       )}
@@ -573,6 +712,7 @@ export default function App() {
       {pwAsk && <PasswordPrompt name={pwAsk.name} wrong={pwAsk.wrong} onSubmit={pwAsk.submit} onCancel={pwAsk.cancel} />}
       {extracting && view && <ExtractDialog count={view.entries.length} initialRange={extracting.range}
         onExtract={extract} onCancel={() => setExtracting(null)} />}
+      {tour && <Tour plan={tour} version={APP_VERSION} api={tourApi} onDone={endTour} />}
       {sigAsk && (
         <SignatureDialog onCancel={() => setSigAsk(false)}
           onPick={(sig) => { setSigAsk(false); setSignature(sig); setTool('signature'); }} />

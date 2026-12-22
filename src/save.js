@@ -3,8 +3,9 @@ import {
   PDFDocument, degrees, EncryptedPDFError, rgb, pushGraphicsState, popGraphicsState, StandardFonts, BlendMode, LineCapStyle,
 } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
+import { embeddingRestricted } from './fonts.js';
 import { norm } from './pages.js';
-import { localToPdf, textLines, arrowHead } from './annots.js';
+import { localToPdf, textLines, arrowHead, UNDERLINE_OFFSET, UNDERLINE_THICKNESS } from './annots.js';
 
 export const HIGHLIGHT_OPACITY = 0.35;
 
@@ -27,8 +28,11 @@ export async function loadForWrite(bytes) {
  * and its pages are reused (not copied), so its bookmarks, form fields, links and
  * document info survive; pages from other files are copied in.
  * @param sources [{ bytes }]  @param entries page list (see pages.js)
- * @param opts.fontBytes  a TrueType font for added text (any language); without it the
- *                        built-in Helvetica is used, which only covers Western characters
+ * @param opts.fontBytes  the default TrueType font for added text (any language); without
+ *                        it the built-in Helvetica is used, which only covers Western characters
+ * @param opts.fontFor    (font: { family, bold, italic }) -> { key, bytes } | null, the font
+ *                        file a text mark asked for. Text it cannot show (a missing ₱, or a
+ *                        font its maker does not allow in documents) uses the default.
  * @returns Uint8Array
  */
 export async function buildDocument(sources, entries, opts = {}) {
@@ -42,13 +46,26 @@ export async function buildExtract(sources, entries, opts = {}) {
 }
 
 async function assemble(out, base, sources, entries, opts) {
-  let font = null;
-  const getFont = async () => {
-    if (!font) {
-      if (opts.fontBytes) { out.registerFontkit(fontkit); font = await out.embedFont(opts.fontBytes, { subset: true }); }
-      else font = await out.embedFont(StandardFonts.Helvetica);
+  const embedded = new Map(); // font key -> PDFFont, so each font goes in once
+  const embed = async (key, make) => {
+    if (!embedded.has(key)) embedded.set(key, await make());
+    return embedded.get(key);
+  };
+  const defaultFont = () => embed('default', async () => {
+    if (!opts.fontBytes) return out.embedFont(StandardFonts.Helvetica);
+    out.registerFontkit(fontkit);
+    return out.embedFont(opts.fontBytes, { subset: true });
+  });
+  /** The font for a text mark: the one it asked for if usable for its text, else the default. */
+  const getFont = async (a) => {
+    const want = a?.font && opts.fontFor?.(a.font);
+    if (want && fontCanShow(want.bytes, a.text)) {
+      out.registerFontkit(fontkit);
+      // OpenType (CFF) fonts are embedded whole: subsetting them is unreliable in pdf-lib.
+      const cff = String.fromCharCode(...want.bytes.slice(0, 4)) === 'OTTO';
+      return embed(want.key, () => out.embedFont(want.bytes, { subset: !cff }));
     }
-    return font;
+    return defaultFont();
   };
 
   const loaded = new Map();
@@ -112,17 +129,35 @@ const dataUrlBytes = (url) => Uint8Array.from(atob(url.slice(url.indexOf(',') + 
 const svgPath = (pts, close) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${-y}`).join(' ') + (close ? ' Z' : '');
 
 /** Draws the annotations into the page (they become part of its content). */
+/** True if the font file may be put in a PDF and has a glyph for every character of text. */
+export function fontCanShow(bytes, text) {
+  try {
+    const f = fontkit.create(bytes);
+    if (!f.hasGlyphForCodePoint || embeddingRestricted(f['OS/2']?.fsType)) return false;
+    for (const ch of text.replace(/\s/g, '')) if (!f.hasGlyphForCodePoint(ch.codePointAt(0))) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function drawAnnots(doc, page, annots, getFont) {
   isolateExisting(page);
   for (const a of annots) {
     switch (a.type) {
       case 'text': {
-        const font = await getFont();
+        const font = await getFont(a);
         for (const { line, y } of textLines(a)) {
           if (!line) continue;
           const [px, py] = localToPdf(a, 0, y);
           try {
             page.drawText(line, { x: px, y: py, size: a.size, font, color: hex(a.color), rotate: degrees(a.rot) });
+            if (a.font?.underline) {
+              const uy = y + a.size * UNDERLINE_OFFSET;
+              const [sx, sy] = localToPdf(a, 0, uy);
+              const [ex, ey] = localToPdf(a, font.widthOfTextAtSize(line, a.size), uy);
+              page.drawLine({ start: { x: sx, y: sy }, end: { x: ex, y: ey }, thickness: a.size * UNDERLINE_THICKNESS, color: hex(a.color) });
+            }
           } catch (e) {
             if (/cannot encode/i.test(e.message)) throw new Error(`The text “${line}” has characters the built-in font cannot show.`);
             throw e;

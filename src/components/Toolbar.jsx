@@ -9,7 +9,7 @@ const Btn = ({ title, onClick, active, testid, children, disabled }) => (
     onClick={onClick} data-testid={testid} disabled={disabled}>{children}</button>
 );
 
-export default function Toolbar({ view, page, zoom, edit, targets, actions }) {
+export default function Toolbar({ view, page, zoom, edit, targets, actions, onHelp }) {
   const pages = view?.entries.length ?? 0;
   const [pageText, setPageText] = useState('');
   useEffect(() => { setPageText(view ? String(page + 1) : ''); }, [page, view]);
@@ -60,6 +60,8 @@ export default function Toolbar({ view, page, zoom, edit, targets, actions }) {
         <Btn title="Find (Ctrl+F)" onClick={a.search} testid="find"><IconSearch /></Btn>
         <Btn title="Print (Ctrl+P)" onClick={a.print} testid="print"><IconPrint /></Btn>
       </>}
+      {!view && <span className="grow" />}
+      <Btn title="Tutorial: how to use PDFool" onClick={onHelp} testid="help"><span className="help-q">?</span></Btn>
     </header>
   );
 }

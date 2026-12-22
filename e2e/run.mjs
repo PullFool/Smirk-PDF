@@ -3,7 +3,7 @@
 // Needs Python with pypdf (for the password-protected sample).
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -77,15 +77,58 @@ const pageInView = () => js('return document.querySelector(\'[data-testid="page-
 try {
   await makeSamples(FILES);
   await sleep(800);
-  const created = await (await fetch('http://127.0.0.1:9516/session', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ capabilities: { alwaysMatch: { 'goog:chromeOptions': {
-      args: [`nwapp=${APP}`, `--user-data-dir=${PROFILE}`],
-    } } } }),
-  })).json();
-  sid = created.value?.sessionId;
-  assert.ok(sid, `chromedriver session: ${String(created.value?.message).slice(0, 300)}`);
-  await wd('POST', '/window/rect', { width: 1200, height: 820 });
+  /** Starts the app (again) on the same profile, like a user opening it. */
+  async function startApp() {
+    const created = await (await fetch('http://127.0.0.1:9516/session', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ capabilities: { alwaysMatch: { 'goog:chromeOptions': {
+        // Keep drawing when other windows cover this one (people use the PC while it runs).
+        args: [`nwapp=${APP}`, `--user-data-dir=${PROFILE}`, '--disable-backgrounding-occluded-windows',
+          '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
+      } } } }),
+    })).json();
+    sid = created.value?.sessionId;
+    assert.ok(sid, `chromedriver session: ${String(created.value?.message).slice(0, 300)}`);
+    await wd('POST', '/window/rect', { width: 1200, height: 820 });
+  }
+  async function restartApp() {
+    await wd('DELETE', '');
+    await sleep(1500);
+    await startApp();
+  }
+  await startApp();
+
+  step('first run: the tour plays by itself on a sample, every chapter, then the start screen');
+  await find(tid('tour'), 20000);
+  const seen = [];
+  const t0 = Date.now();
+  await until('tour finished', async () => {
+    const ch = await js('const t = document.querySelector(\'[data-testid="tour"]\'); return t ? t.dataset.chapter : "END"');
+    if (ch !== seen.at(-1)) {
+      seen.push(ch);
+      if (ch === 'highlight' || ch === 'save') await shot(`0-tour-before-${ch}`);
+    }
+    return ch === 'END';
+  }, 240000);
+  console.log(`  (${Math.round((Date.now() - t0) / 1000)} s: ${seen.join(' > ')})`);
+  assert.deepEqual(seen, ['open', 'pages', 'rotate', 'delete', 'merge', 'split', 'text', 'highlight', 'signature', 'save', 'END']);
+  assert.deepEqual(await js('return window.__pdfoolTourErrors ?? []'), [], 'no chapter failed');
+  await find(tid('welcome'));
+  assert.equal(await js('return document.title'), 'PDFool');
+  assert.equal(await js('return localStorage.getItem("pdfool.signatures")'), null, 'the demo signature is not kept');
+  assert.equal(await js('return localStorage.getItem("pref:tourSeenVersion")'), '"0.1.0"');
+
+  step('after an update the new chapters play as What\'s new; then nothing on the next start');
+  await js('localStorage.setItem("pref:tourSeenVersion", JSON.stringify("0.0.9"))');
+  await restartApp();
+  await find(tid('tour'), 20000);
+  await until('what\'s new heading', () => js('return document.querySelector(".tour-kicker").textContent === "What\'s new in PDFool 0.1.0"'));
+  await click(tid('tour-skip'));
+  await until('closed', async () => (await count(tid('tour'))) === 0);
+  await restartApp();
+  await find(tid('welcome'));
+  await sleep(1500);
+  assert.equal(await count(tid('tour')), 0, 'not shown again');
 
   step('starts on the welcome screen');
   await find(tid('welcome'));
@@ -375,6 +418,32 @@ try {
   await keys(CTRL, ENTER);
   await until('date mark', async () => (await marks('text')) === 2);
 
+  step('fonts: the list has the installed fonts; Times New Roman bold underlined for the next text');
+  await click(tid('tool-text'));
+  await until('fonts listed', () => js('return document.querySelectorAll(\'[data-testid="font-family"] option\').length > 20'));
+  await js(`const s = document.querySelector('[data-testid="font-family"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'Times New Roman');
+    s.dispatchEvent(new Event('change', { bubbles: true }));`);
+  await click(tid('font-bold'));
+  await click(tid('font-underline'));
+  assert.equal(await js('return document.querySelector(\'[data-testid="font-bold"]\').getAttribute("aria-pressed")'), 'true');
+  await drag([at(b, 0.55, 0.2)]);
+  await type(tid('text-editor'), 'Bold Times');
+  await keys(CTRL, ENTER);
+  await until('third text', async () => (await marks('text')) === 3);
+  const shown = await js('const t = [...document.querySelectorAll(\'[data-page="1"] [data-annot="text"] text\')].find((x) => x.textContent === "Bold Times"); const c = getComputedStyle(t); return [c.fontFamily, c.fontWeight];');
+  assert.match(shown[0], /Times New Roman/);
+  assert.equal(shown[1], '700');
+  assert.equal(await count('[data-page="1"] [data-annot="text"] [data-underline]'), 1, 'underlined');
+  // Back to plain Arial for the rest.
+  await click(tid('tool-text'));
+  await js(`const s = document.querySelector('[data-testid="font-family"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'Arial');
+    s.dispatchEvent(new Event('change', { bubbles: true }));`);
+  await click(tid('font-underline'));
+  assert.equal(await js('return document.querySelector(\'[data-testid="font-underline"]\').getAttribute("aria-pressed")'), 'false');
+  await keys('\uE00C');
+
   step('highlight the title, draw freehand, a box and an arrow');
   await click(tid('tool-highlight'));
   await drag([at(b, 0.08, 0.075), at(b, 0.62, 0.12)]);
@@ -479,7 +548,12 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   assert.ok(Math.abs(first.transform[5] - expectY) < 4, `y ${first.transform[5]} ≈ ${expectY}`);
   const ops = (await p1.getOperatorList()).fnArray;
   assert.ok(ops.includes(pdfjs.OPS.paintImageXObject), 'signature image drawn');
-  assert.equal(await count('[data-page="1"] [data-annot]'), 6, 'marks still editable while the file is open');
+  assert.equal(await count('[data-page="1"] [data-annot]'), 7, 'marks still editable while the file is open');
+  assert.ok(strs.includes('Bold Times'));
+  const saved1 = (await saved('annotated.pdf')).getPage(0).node.Resources().lookup(PDFName.of('Font'));
+  const baseFonts = saved1.keys().map((k) => saved1.lookup(k).lookup(PDFName.of('BaseFont')).toString());
+  assert.ok(baseFonts.some((n) => /TimesNewRoman.*Bold/.test(n)), `Times bold embedded: ${baseFonts}`);
+  assert.ok(baseFonts.some((n) => /Arial/.test(n)), `Arial for the rest: ${baseFonts}`);
   await doc.destroy();
 
   step('rotating a page with marks turns them with it');
@@ -489,6 +563,22 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   await sleep(400);
   await shot('13-rotated-annotated');
   await keys(CTRL, 'z');
+
+  step('? replays the tour; Esc ends it and the open document comes back with its changes');
+  await open('sample.pdf');
+  await until('sample open', async () => /^sample\.pdf - PDFool$/.test(await title()));
+  await click(tid('rotate-right'));
+  await until('dirty', async () => /^● sample\.pdf/.test(await title()));
+  await click(tid('help'));
+  await until('tour sample open', async () => /Tour sample\.pdf/.test(await title()));
+  await until('second chapter', () => js('return document.querySelector(\'[data-testid="tour"]\')?.dataset.chapter === "pages"'), 30000);
+  await keys('\uE00C'); // Esc
+  await until('tour gone', async () => (await count(tid('tour'))) === 0);
+  await until('document back', async () => /^● sample\.pdf - PDFool$/.test(await title()));
+  await waitText(tid('page-count'), /\/ 5/);
+  assert.equal(await pageShape(1), 'wide', 'the rotation is still there');
+  await keys(CTRL, 'z');
+  await until('undo still works', async () => /^sample\.pdf - PDFool$/.test(await title()));
 
   console.log('\nE2E PASSED');
 } catch (e) {

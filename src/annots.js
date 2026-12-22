@@ -14,6 +14,9 @@
 
 export const TEXT_LINE = 1.2;     // line height, times the font size
 export const TEXT_BASELINE = 0.9; // first baseline below the top, times the font size
+// Underline: drawn by us (fonts have no underline file), the same on screen and in the PDF.
+export const UNDERLINE_OFFSET = 0.13;    // below the baseline, times the font size
+export const UNDERLINE_THICKNESS = 0.06; // times the font size
 
 let nextId = 1;
 export const annotId = () => `a${Date.now().toString(36)}${nextId++}`;
