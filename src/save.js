@@ -3,6 +3,9 @@ import {
   PDFDocument, degrees, EncryptedPDFError, rgb, pushGraphicsState, popGraphicsState, StandardFonts, BlendMode, LineCapStyle,
 } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
+// pdf-lib cannot read or write password-protected PDFs; this fork (same API) can. It is used
+// only at the edges: to unlock a source before editing, and to lock the result again.
+import { PDFDocument as CryptDocument, PDFDict as CryptDict, PDFName as CryptName, PDFRawStream as CryptStream, PDFInvalidObject as CryptRaw } from '@cantoo/pdf-lib';
 import { embeddingRestricted } from './fonts.js';
 import { norm } from './pages.js';
 import { removeTextFromPage } from './redact.js';
@@ -12,23 +15,70 @@ export const HIGHLIGHT_OPACITY = 0.35;
 
 export class NotEditableError extends Error {}
 
-/** Loads a source for writing; password-protected files cannot be rewritten by pdf-lib. */
-export async function loadForWrite(bytes) {
+const isEncryptedError = (e) => e instanceof EncryptedPDFError || /encrypt/i.test(e?.message);
+
+/**
+ * A password-protected PDF as plain bytes, using the password it was opened with ('' for
+ * files that only restrict changes and open without one).
+ */
+export async function unlock(bytes, password = '') {
+  let doc;
+  try {
+    doc = await CryptDocument.load(bytes, { password, updateMetadata: false });
+  } catch {
+    throw new NotEditableError('This PDF is password-protected in a way Smirk PDF cannot unlock, so it cannot save changes to it.');
+  }
+  delete doc.context.trailerInfo.Encrypt;
+  // The old encryption dictionary and the old cross-reference streams (kept as raw bytes,
+  // and naming /Encrypt) come along as loose objects; readers would take the file as
+  // still locked.
+  const name = (k) => CryptName.of(k);
+  for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+    const dict = obj instanceof CryptStream ? obj.dict : obj instanceof CryptDict ? obj : null;
+    const raw = obj instanceof CryptRaw && obj.data ? String.fromCharCode(...obj.data.subarray(0, 4096)) : '';
+    const encryptDict = dict?.get(name('Filter')) === name('Standard') && dict.has(name('O')) && dict.has(name('U'));
+    if (encryptDict || dict?.has(name('Encrypt')) || dict?.get(name('Type')) === name('XRef') || /\/(Encrypt|XRef)\b/.test(raw)) {
+      doc.context.delete(ref);
+    }
+  }
+  return doc.save({ useObjectStreams: false });
+}
+
+/** Protects finished PDF bytes with a password (AES-256), as the source file was. */
+export async function lock(bytes, password) {
+  const doc = await CryptDocument.load(bytes, { updateMetadata: false });
+  doc.encrypt({ userPassword: password, ownerPassword: password });
+  return doc.save();
+}
+
+/** Loads a source for writing, unlocking it first if it has a password. */
+export async function loadForWrite(bytes, password) {
   try {
     return await PDFDocument.load(bytes, { updateMetadata: false });
   } catch (e) {
-    if (e instanceof EncryptedPDFError || /encrypt/i.test(e?.message)) {
-      throw new NotEditableError('This PDF is password-protected or locked against changes, so Smirk PDF cannot save changes to it.');
-    }
-    throw e;
+    if (!isEncryptedError(e)) throw e;
+    return PDFDocument.load(await unlock(bytes, password), { updateMetadata: false });
   }
+}
+
+/**
+ * The password the result should keep: the first document's if it had one, else that of
+ * any password-protected file whose pages are in it. '' (none) for files that only
+ * restricted changes. Pages from a protected file never end up in an unprotected one.
+ */
+function outputPassword(sources, entries) {
+  if (sources[0]?.password) return sources[0].password;
+  const used = new Set(entries.filter((e) => !e.blank).map((e) => e.src));
+  return sources.find((s, i) => used.has(i) && s.password)?.password ?? '';
 }
 
 /**
  * Builds the PDF for the whole edited document. The first source is used as the base
  * and its pages are reused (not copied), so its bookmarks, form fields, links and
  * document info survive; pages from other files are copied in.
- * @param sources [{ bytes }]  @param entries page list (see pages.js)
+ * @param sources [{ bytes, password? }]  @param entries page list (see pages.js)
+ * @param opts.keepPassword false to write the result without a password (for printing);
+ *                        otherwise a password-protected source keeps its password
  * @param opts.fontBytes  the default TrueType font for added text (any language); without
  *                        it the built-in Helvetica is used, which only covers Western characters
  * @param opts.fontFor    (font: { family, bold, italic }) -> { key, bytes } | null, the font
@@ -37,13 +87,18 @@ export async function loadForWrite(bytes) {
  * @returns Uint8Array
  */
 export async function buildDocument(sources, entries, opts = {}) {
-  const base = await loadForWrite(sources[0].bytes);
-  return assemble(base, base, sources, entries, opts);
+  const base = await loadForWrite(sources[0].bytes, sources[0].password);
+  return protect(await assemble(base, base, sources, entries, opts), sources, entries, opts);
+}
+
+async function protect(bytes, sources, entries, opts) {
+  const pw = opts.keepPassword === false ? '' : outputPassword(sources, entries);
+  return pw ? lock(bytes, pw) : bytes;
 }
 
 /** Builds a new PDF with just the given entries (extract / split). */
 export async function buildExtract(sources, entries, opts = {}) {
-  return assemble(await PDFDocument.create(), null, sources, entries, opts);
+  return protect(await assemble(await PDFDocument.create(), null, sources, entries, opts), sources, entries, opts);
 }
 
 async function assemble(out, base, sources, entries, opts) {
@@ -72,7 +127,7 @@ async function assemble(out, base, sources, entries, opts) {
   const loaded = new Map();
   if (base) loaded.set(0, base);
   const load = async (src) => {
-    if (!loaded.has(src)) loaded.set(src, await loadForWrite(sources[src].bytes));
+    if (!loaded.has(src)) loaded.set(src, await loadForWrite(sources[src].bytes, sources[src].password));
     return loaded.get(src);
   };
 

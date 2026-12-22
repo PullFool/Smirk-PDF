@@ -33,7 +33,14 @@ Ctrl+A selects all, Esc clears), or on the current page when nothing is selected
 
 Saving rebuilds the file with [pdf-lib](https://pdf-lib.js.org/). The opened file is the
 base, so its bookmarks, links, form fields and document info are kept; pages inserted
-from other files are copied in. Password-protected PDFs can be read but not edited.
+from other files are copied in.
+
+Password-protected PDFs can be edited too. Saving keeps the password the file was opened
+with (as both its open and its owner password, AES-256), so only people who know it can
+open the saved file; any separate owner password and printing/copying limits of the
+original are not kept. Pages extracted from, or merged in from, a protected file keep its
+password. Unlocking and locking use `@cantoo/pdf-lib`, a pdf-lib fork that can encrypt;
+everything else still goes through pdf-lib.
 
 ## Annotate (phase 3)
 

@@ -378,14 +378,23 @@ try {
   await find(tid('welcome'));
   assert.equal((await saved('edited.pdf')).getPageCount(), 8, 'discarded changes not written');
 
-  step('a password-protected PDF can be read but not edited');
+  step('a password-protected PDF can be edited and saved, and keeps its password');
   await open('locked.pdf');
   await type(tid('pdf-password'), '1234');
   await click(tid('password-ok'));
   await waitText(tid('page-count'), /\/ 5/);
   await click(tid('rotate-right'));
-  await waitText(tid('error'), /password-protected/);
-  assert.match(await title(), /^locked\.pdf/, 'no change made');
+  await until('edited', async () => /^● locked\.pdf/.test(await title()));
+  await dialogs({ saveAs: join(FILES, 'locked-edited.pdf') });
+  await keys(CTRL, '\uE008', 's');
+  await waitText(tid('notice'), /Saved locked-edited\.pdf/);
+  const lockedOut = readFileSync(join(FILES, 'locked-edited.pdf'));
+  await assert.rejects(pdfjs.getDocument({ data: new Uint8Array(lockedOut), verbosity: 0 }).promise, { name: 'PasswordException' }, 'still needs the password');
+  const unlocked = await pdfjs.getDocument({ data: new Uint8Array(lockedOut), password: '1234', verbosity: 0 }).promise;
+  assert.equal(unlocked.numPages, 5);
+  assert.equal((await unlocked.getPage(1)).rotate, 90, 'the change is in the saved file');
+  await keys(CTRL, 'w');
+  await find(tid('welcome'));
 
   // ---- phase 3: annotations ------------------------------------------------------
   /** Mouse actions in window coordinates: press at the first point, move through the rest, release. */

@@ -120,10 +120,11 @@ export default function App() {
     setOpening(src.name);
     const task = loadPdf(src.bytes);
     let cancelled = false;
+    let password; // kept with the source, so saving can unlock it and lock the result again
     task.onPassword = (update, reason) => setPwAsk({
       name: src.name,
       wrong: reason === PasswordResponses.INCORRECT_PASSWORD,
-      submit: (pw) => update(pw),
+      submit: (pw) => { password = pw; update(pw); },
       cancel: () => { cancelled = true; setPwAsk(null); task.destroy(); },
     });
     try {
@@ -136,7 +137,7 @@ export default function App() {
         sizes.push({ w: v.width, h: v.height });
         infos.push({ view: page.view, rotate: page.rotate, userUnit: page.userUnit });
       }
-      return { ...src, pdf, sizes, infos, getText: createTextCache(pdf) };
+      return { ...src, pdf, sizes, infos, getText: createTextCache(pdf), ...(password ? { password } : {}) };
     } catch (e) {
       if (cancelled) return null;
       throw e;
@@ -239,7 +240,7 @@ export default function App() {
   /** pdf-lib must be able to rewrite every source, or edits could never be saved. */
   const ensureWritable = useCallback(async (sources = live.current.file.sources) => {
     for (const s of sources) {
-      s.writeCheck ??= loadForWrite(s.bytes).then(() => null, (e) => e);
+      s.writeCheck ??= loadForWrite(s.bytes, s.password).then(() => null, (e) => e);
       const err = await s.writeCheck;
       if (err) { setError(`“${s.name}”: ${err.message}`); return false; }
     }
@@ -627,7 +628,7 @@ export default function App() {
     try {
       if (hasAnnots(v.entries)) {
         // Print exactly what Save would write: the marks drawn into the pages.
-        flat = await loadPdf(await buildDocument(v.sources, v.entries, await saveOpts())).promise;
+        flat = await loadPdf(await buildDocument(v.sources, v.entries, { ...(await saveOpts()), keepPassword: false })).promise;
         const sizes = [];
         for (let i = 1; i <= flat.numPages; i++) {
           const vp = (await flat.getPage(i)).getViewport({ scale: 1 });
