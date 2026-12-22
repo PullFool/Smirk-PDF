@@ -629,6 +629,15 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   await until('page 1 wide', async () => (await pageShape(1)) === 'wide');
   await sleep(400);
   await shot('13-rotated-annotated');
+
+  step('Save a copy as: writes the changes to another file, keeps working on this one');
+  await until('dirty', async () => /^● annotated\.pdf - Smirk PDF$/.test(await title()));
+  await dialogs({ saveAs: join(FILES, 'annotated-copy.pdf') });
+  await click(tid('save-copy'));
+  await waitText(tid('notice'), /Saved a copy as annotated-copy\.pdf\. You are still working on annotated\.pdf/);
+  assert.match(await title(), /^● annotated\.pdf - Smirk PDF$/, 'same file, still unsaved');
+  assert.equal((await saved('annotated-copy.pdf')).getPage(0).getRotation().angle, 90, 'the copy has the change');
+  assert.equal((await saved('annotated.pdf')).getPage(0).getRotation().angle, 0, 'the original file is untouched');
   await keys(CTRL, 'z');
 
   step('? replays the tour; Esc ends it and the open document comes back with its changes');

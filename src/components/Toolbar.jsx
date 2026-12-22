@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   IconAnnotate, IconBlankPage, IconExtract, IconFitPage, IconFitWidth, IconInsertPdf, IconOpen, IconPrint, IconRedo,
-  IconRotateLeft, IconRotateRight, IconSave, IconSearch, IconSidebar, IconTrash, IconUndo, IconZoomIn, IconZoomOut,
+  IconRotateLeft, IconRotateRight, IconSave, IconSaveCopy, IconSearch, IconSidebar, IconTrash, IconUndo, IconZoomIn, IconZoomOut,
 } from './icons.jsx';
 
 const Btn = ({ title, onClick, active, testid, children, disabled }) => (
@@ -32,6 +32,7 @@ export default function Toolbar({ view, page, zoom, edit, targets, actions, onHe
       <Btn title="Open (Ctrl+O)" onClick={a.open} testid="open"><IconOpen /></Btn>
       {view && <>
         <Btn title="Save (Ctrl+S)" onClick={a.save} testid="save" disabled={!edit.dirty && !!view.path}><IconSave /></Btn>
+        <Btn title="Save a copy as… (keeps this file open)" onClick={a.saveCopy} testid="save-copy"><IconSaveCopy /></Btn>
         <Btn title="Undo (Ctrl+Z)" onClick={a.undo} disabled={!edit.canUndo} testid="undo"><IconUndo /></Btn>
         <Btn title="Redo (Ctrl+Y)" onClick={a.redo} disabled={!edit.canRedo} testid="redo"><IconRedo /></Btn>
         <span className="sep" />

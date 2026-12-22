@@ -35,6 +35,10 @@ Saving rebuilds the file with [pdf-lib](https://pdf-lib.js.org/). The opened fil
 base, so its bookmarks, links, form fields and document info are kept; pages inserted
 from other files are copied in.
 
+**Save a copy as…** (toolbar, next to Save) writes the document with its changes to another
+file but keeps the open one as it is: same name, and still unsaved if it was. Save As
+(Ctrl+Shift+S) instead continues work in the new file.
+
 Password-protected PDFs can be edited too. Saving keeps the password the file was opened
 with (as both its open and its owner password, AES-256), so only people who know it can
 open the saved file; any separate owner password and printing/copying limits of the

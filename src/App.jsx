@@ -551,6 +551,25 @@ export default function App() {
   }, [writeTo]);
   const save = useCallback(() => (live.current.file.path ? writeTo(live.current.file.path) : saveAs()), [writeTo, saveAs]);
 
+  /** Writes the document to another file, but keeps working on this one (same name, same unsaved state). */
+  const saveCopy = useCallback(async () => {
+    const { file: f, hist: h } = live.current;
+    if (!(await ensureWritable())) return;
+    const p = await saveDialog(`${stem(f.name)} (copy).pdf`, f.path ? dirName(f.path) : undefined);
+    if (!p) return;
+    if (f.path && p.toLowerCase() === f.path.toLowerCase()) { await writeTo(p); return; } // that is just Save
+    setBusy('Saving a copy…');
+    try {
+      writeFile(p, await buildDocument(f.sources, h.entries, await saveOpts()));
+      recent.add(p); setRecentFiles(recent.list());
+      setNotice(`Saved a copy as ${baseName(p)}. You are still working on ${f.name}.`);
+    } catch (e) {
+      setError(`Could not save a copy: ${e.message}`);
+    } finally {
+      setBusy('');
+    }
+  }, [ensureWritable, writeTo]);
+
   const extract = async (positions, each) => {
     setExtracting(null);
     const { file: f, view: v } = live.current;
@@ -690,7 +709,7 @@ export default function App() {
   live.current.unsavedOpen = !!unsavedAsk;
 
   const actions = {
-    open: openDialog, save, undo: () => dispatch({ type: 'undo' }), redo: () => dispatch({ type: 'redo' }),
+    open: openDialog, save, saveCopy, undo: () => dispatch({ type: 'undo' }), redo: () => dispatch({ type: 'redo' }),
     toggleSidebar, sidebarOpen: sidebar, goTo, zoomStep, zoomMode, search: openSearch, print,
     rotate: rotateTargets, remove: removeTargets, insertBlank: insertBlankPage, insertPdf,
     extract: () => setExtracting({ range: P.formatRange(targetPositions()) }),

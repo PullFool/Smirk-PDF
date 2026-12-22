@@ -22,6 +22,7 @@ export const IconBlankPage = (p) => <Svg {...p}><path d="M14 3H7a2 2 0 0 0-2 2v1
 export const IconInsertPdf = (p) => <Svg {...p}><rect x="3" y="6" width="11" height="15" rx="1.5" /><path d="M8 3h11a2 2 0 0 1 2 2v11M8.5 11v6M5.5 14h6" /></Svg>;
 export const IconExtract = (p) => <Svg {...p}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4" /><path d="M14 3v5h5v4" /><path d="M15 18h7M19 15l3 3-3 3" /></Svg>;
 export const IconSave = (p) => <Svg {...p}><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M7 3v6h8V3M7 21v-7h10v7" /></Svg>;
+export const IconSaveCopy = (p) => <Svg {...p}><path d="M8 3h9l4 4v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M10 3v4h6V3" /><path d="M3 8v11a2 2 0 0 0 2 2h11" /></Svg>;
 export const IconUndo = (p) => <Svg {...p}><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></Svg>;
 export const IconRedo = (p) => <Svg {...p}><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></Svg>;
 export const IconFile =(p) => <Svg {...p}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></Svg>;
