@@ -222,6 +222,36 @@ export function installedFonts() {
   return fontList;
 }
 
+// ---- default PDF app -------------------------------------------------------------
+// Windows does not let an app make itself the default; it can only send the user to the
+// Default apps page. The installer registers Smirk PDF (installer.iss), so these keys say
+// whether it is installed and whether the user already chose it for .pdf.
+const REG_APP = 'HKCU\\Software\\RegisteredApplications';
+const REG_CHOICE = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.pdf\\UserChoice';
+const regQuery = (key, value) => new Promise((resolve) => {
+  let out = '';
+  const child = req('child_process').spawn('reg.exe', ['query', key, '/v', value], { windowsHide: true });
+  child.stdout.on('data', (d) => { out += d; });
+  child.on('error', () => resolve(null));
+  child.on('exit', (code) => resolve(code === 0 ? out : null));
+});
+
+/** { registered, isDefault }: registered is false when not installed (dev, portable zip). */
+export async function defaultPdfApp() {
+  const test = window.__pdfoolTestDefault;
+  if (test) return test;
+  if (!isNW) return { registered: false, isDefault: false };
+  const [app, choice] = await Promise.all([regQuery(REG_APP, 'Smirk PDF'), regQuery(REG_CHOICE, 'ProgId')]);
+  return { registered: !!app, isDefault: /SmirkPDF\.Document|Smirk PDF\.exe/i.test(choice ?? '') };
+}
+
+/** Opens Windows' Default apps page at Smirk PDF (Windows 11), or the list (Windows 10). */
+export function openDefaultAppsSettings() {
+  const url = 'ms-settings:defaultapps?registeredAppUser=Smirk%20PDF';
+  if (window.__pdfoolOpened) window.__pdfoolOpened.push(url);
+  else if (isNW) nw.Shell.openExternal(url);
+}
+
 /** Bytes of a font file, or null if it cannot be read. */
 export function readFontFile(p) {
   try { return isNW ? new Uint8Array(fs.readFileSync(p)) : null; } catch { return null; }

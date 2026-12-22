@@ -5,7 +5,7 @@ import Thumbnails from './components/Thumbnails.jsx';
 import SearchBar from './components/SearchBar.jsx';
 import Welcome from './components/Welcome.jsx';
 import PasswordPrompt from './components/PasswordPrompt.jsx';
-import { ExtractDialog, UnsavedDialog } from './components/Dialogs.jsx';
+import { DefaultAppDialog, ExtractDialog, UnsavedDialog } from './components/Dialogs.jsx';
 import AnnotBar from './components/AnnotBar.jsx';
 import { imageToPicture } from './signature.js';
 import SignatureDialog from './components/SignatureDialog.jsx';
@@ -25,7 +25,7 @@ import { buildDocument, buildExtract, fontCanShow, loadForWrite } from './save.j
 import { fontFile } from './fonts.js';
 import {
   baseName, dirName, folderDialog, freePath, launchFiles, onCloseRequest, onOpenFile, prefs, readPath, readPicked,
-  installedFonts, readFontFile, recent, saveDialog, setTitle, systemFont, writeFile,
+  defaultPdfApp, installedFonts, openDefaultAppsSettings, readFontFile, recent, saveDialog, setTitle, systemFont, writeFile,
 } from './platform.js';
 
 let docSeq = 0;
@@ -499,6 +499,27 @@ export default function App() {
     return () => clearTimeout(t);
   }, [opening, pwAsk, startTour]);
 
+  // First start of the installed app, after the tour: offer to become the default PDF app.
+  // Asked once; Windows' own Default apps page does the rest.
+  const [defaultAsk, setDefaultAsk] = useState(false);
+  const defaultChecked = useRef(false);
+  useEffect(() => {
+    if (defaultChecked.current || tour || pendingTour.current || opening || pwAsk || prefs.get('defaultAsked', false)) return undefined;
+    const t = setTimeout(async () => {
+      if (defaultChecked.current || live.current.tourOn) return;
+      defaultChecked.current = true;
+      const { registered, isDefault } = await defaultPdfApp();
+      if (registered && !isDefault) setDefaultAsk(true);
+      else if (isDefault) prefs.set('defaultAsked', true);
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [tour, opening, pwAsk]);
+  const answerDefault = (yes) => {
+    prefs.set('defaultAsked', true);
+    setDefaultAsk(false);
+    if (yes) openDefaultAppsSettings();
+  };
+
   // ---- saving -----------------------------------------------------------------
   /** Writes the document to path p. Returns true when saved. */
   const writeTo = useCallback(async (p) => {
@@ -736,6 +757,7 @@ export default function App() {
       {extracting && view && <ExtractDialog count={view.entries.length} initialRange={extracting.range}
         onExtract={extract} onCancel={() => setExtracting(null)} />}
       {tour && <Tour plan={tour} version={APP_VERSION} api={tourApi} onDone={endTour} />}
+      {defaultAsk && !tour && <DefaultAppDialog onYes={() => answerDefault(true)} onNo={() => answerDefault(false)} />}
       {sigAsk && (
         <SignatureDialog onCancel={() => setSigAsk(false)}
           onPick={(sig) => { setSigAsk(false); setSignature(sig); setTool('signature'); }} />

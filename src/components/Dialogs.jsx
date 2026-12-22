@@ -39,6 +39,25 @@ export function ExtractDialog({ count, initialRange, onExtract, onCancel }) {
   );
 }
 
+/** Asked once, on the first start of the installed app. */
+export function DefaultAppDialog({ onYes, onNo }) {
+  return (
+    <div className="overlay">
+      <div className="modal" data-testid="default-dialog" onKeyDown={(e) => e.key === 'Escape' && onNo()}>
+        <h2>Open PDFs with Smirk PDF?</h2>
+        <p className="muted">
+          Make Smirk PDF your default app for PDF files. Windows asks you to choose it yourself:
+          its Default apps page will open, where you pick Smirk PDF for .pdf.
+        </p>
+        <div className="row">
+          <button type="button" onClick={onNo} data-testid="default-no">Not now</button>
+          <button type="button" className="primary" onClick={onYes} autoFocus data-testid="default-yes">Make it default…</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** "Save changes?" before something would throw the edits away. */
 export function UnsavedDialog({ name, onSave, onDiscard, onCancel }) {
   return (

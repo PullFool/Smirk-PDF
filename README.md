@@ -67,6 +67,13 @@ files). The **?** button replays it. After an update, only the chapters for new 
 play, as "What's new": each chapter in `src/tour/chapters.js` says which version brought
 its feature (`since`), so add a chapter with each new feature.
 
+## Default PDF app
+
+The installer adds Smirk PDF to "Open with" for .pdf. On the first start after the tour,
+the installed app asks once whether to make it the default; "Make it default…" opens
+Windows' Default apps page (Windows does not let apps set this themselves). The dev build
+and the portable zip are not registered, so they never ask.
+
 ## Name and logo
 
 The app is called Smirk PDF (it began as "PDFool"). The internal package name and storage

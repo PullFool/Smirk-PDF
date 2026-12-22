@@ -100,6 +100,8 @@ try {
 
   step('first run: the tour plays by itself on a sample, every chapter, then the start screen');
   await find(tid('tour'), 20000);
+  // As if installed and not yet the default app: asked once, right after the tour.
+  await js('window.__pdfoolTestDefault = { registered: true, isDefault: false }; window.__pdfoolOpened = []');
   const seen = [];
   const t0 = Date.now();
   await until('tour finished', async () => {
@@ -114,6 +116,14 @@ try {
   console.log(`  (${Math.round((Date.now() - t0) / 1000)} s: ${seen.join(' > ')})`);
   assert.deepEqual(seen, ['open', 'pages', 'rotate', 'delete', 'merge', 'split', 'text', 'edittext', 'highlight', 'signature', 'image', 'save', 'END']);
   assert.deepEqual(await js('return window.__pdfoolTourErrors ?? []'), [], 'no chapter failed');
+
+  step('then it offers to become the default PDF app (once), opening Windows\' Default apps page');
+  await find(tid('default-dialog'), 10000);
+  await shot('0-default-app');
+  await click(tid('default-yes'));
+  await until('dialog closed', async () => (await count(tid('default-dialog'))) === 0);
+  assert.deepEqual(await js('return window.__pdfoolOpened'), ['ms-settings:defaultapps?registeredAppUser=Smirk%20PDF']);
+  assert.equal(await js('return localStorage.getItem("pref:defaultAsked")'), 'true');
   await find(tid('welcome'));
   assert.equal(await js('return document.title'), 'Smirk PDF');
   assert.equal(await js('return localStorage.getItem("pdfool.signatures")'), null, 'the demo signature is not kept');
@@ -130,6 +140,7 @@ try {
   await find(tid('welcome'));
   await sleep(1500);
   assert.equal(await count(tid('tour')), 0, 'not shown again');
+  assert.equal(await count(tid('default-dialog')), 0, 'default app asked only once');
 
   step('starts on the welcome screen');
   await find(tid('welcome'));
