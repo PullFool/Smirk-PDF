@@ -656,6 +656,28 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   await keys(CTRL, 'z');
   await until('undo still works', async () => /^sample\.pdf - Smirk PDF$/.test(await title()));
 
+  step('update: a newer signed release shows a card; Install offers to save first, then installs');
+  const fakeUpdate = `window.__pdfoolTestUpdate = { version: '9.9.0', notes: 'Smirk PDF v9.9.0', file: 'Smirk-PDF-Setup-9.9.0.exe' };
+    window.__pdfoolTestDownload = 'C:/Temp/Smirk-PDF-Setup-9.9.0.exe'; window.__pdfoolTestInstalled = [];`;
+  await restartApp();
+  await js(fakeUpdate);
+  await find(tid('update-card'), 10000);
+  await click(tid('update-later'));
+  await until('card gone', async () => (await count(tid('update-card'))) === 0);
+  await restartApp();
+  await js(fakeUpdate);
+  await open('sample.pdf');
+  await until('sample open', async () => /^sample\.pdf - Smirk PDF$/.test(await title()));
+  await click(tid('rotate-right'));
+  await find(tid('update-card'), 10000);
+  await shot('14-update-card');
+  await click(tid('update-install'));
+  await find(tid('unsaved-dialog'));
+  assert.deepEqual(await js('return window.__pdfoolTestInstalled'), [], 'nothing installed before the user answers');
+  await click(tid('unsaved-discard'));
+  await until('installer started', async () => (await js('return window.__pdfoolTestInstalled.length')) === 1);
+  assert.deepEqual(await js('return window.__pdfoolTestInstalled'), ['C:/Temp/Smirk-PDF-Setup-9.9.0.exe']);
+
   console.log('\nE2E PASSED');
 } catch (e) {
   console.error('\nE2E FAILED:', e.message);

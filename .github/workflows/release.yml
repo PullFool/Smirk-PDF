@@ -79,22 +79,56 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check update signing secret
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::Add UPDATE_SIGNING_KEY in repo Settings > Secrets and variables > Actions (see README, Updates)"
+            exit 1
+          fi
+
+      # Only the manifest script and the file it imports are needed: no npm install, so no
+      # third-party code runs while the signing key is in the environment.
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - uses: actions/download-artifact@v4
         with:
           name: Smirk-PDF-Windows
+          path: artifacts
+
+      - name: Name the installer by version, sign latest.json
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_NOTES: Smirk PDF ${{ github.ref_name }}
+        run: |
+          VERSION="${REF_NAME#v}"
+          mkdir out
+          cp artifacts/Smirk-PDF-Setup.exe "out/Smirk-PDF-Setup-$VERSION.exe"
+          cp artifacts/Smirk-PDF-Windows-Portable.zip out/
+          node scripts/make-update-manifest.mjs "$VERSION" "out/Smirk-PDF-Setup-$VERSION.exe" out
+          ls -l out
 
       - uses: softprops/action-gh-release@v2
         with:
           name: Smirk PDF ${{ github.ref_name }}
           files: |
-            Smirk-PDF-Setup.exe
-            Smirk-PDF-Windows-Portable.zip
+            out/Smirk-PDF-Setup-*.exe
+            out/Smirk-PDF-Windows-Portable.zip
+            out/latest.json
+            out/latest.json.sig
           body: |
             ## Downloads
             | File | |
             |---|---|
-            | `Smirk-PDF-Setup.exe` | Recommended. Installs for your user (no admin), adds a Start menu entry, and adds Smirk PDF to "Open with" for PDF files. |
-            | `Smirk-PDF-Windows-Portable.zip` | No install: extract and run `Smirk PDF.exe`. |
+            | `Smirk-PDF-Setup-x.y.z.exe` | Recommended. Installs for your user (no admin), adds a Start menu entry, adds Smirk PDF to "Open with" for PDF files, and updates itself when a new version comes out. |
+            | `Smirk-PDF-Windows-Portable.zip` | No install: extract and run `Smirk PDF.exe` (does not update itself). |
 
             To open PDFs with Smirk PDF by default: right-click a PDF → Open with → Choose another app → Smirk PDF → Always.
             Windows may show "Windows protected your PC" because the app is not code-signed: click **More info → Run anyway**.
+            (`latest.json` and its signature are what installed apps read to find updates.)

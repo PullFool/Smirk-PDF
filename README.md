@@ -85,6 +85,25 @@ the installed app asks once whether to make it the default; "Make it default…"
 Windows' Default apps page (Windows does not let apps set this themselves). The dev build
 and the portable zip are not registered, so they never ask.
 
+## Updates
+
+The installed app checks GitHub (`releases/latest/download/latest.json`) 3 seconds after it
+starts and every 6 hours. When a newer release is there it shows a card; **Install and
+restart** first offers to save unsaved changes, downloads the installer, checks it, runs it
+silently and quits; the installer starts the new version, which then plays What's new.
+The dev build and the portable zip never update themselves.
+
+Trust: the release workflow signs `latest.json` with `UPDATE_SIGNING_KEY` (Ed25519, PKCS#8,
+base64) and uploads it with `latest.json.sig`. The app accepts it only if it verifies against
+`UPDATE_PUBLIC_KEY` in `src/update.js`, and installs the download only if its size and SHA-256
+match the signed values. This needs the repository to stay **public** (a private repo's
+release files cannot be downloaded without a login).
+
+The private key is kept outside the repo; add it as the repository secret
+`UPDATE_SIGNING_KEY` (Settings > Secrets and variables > Actions). Tagged releases fail
+without it. If the key is ever lost, a new key pair means changing `UPDATE_PUBLIC_KEY`, and
+apps installed before that must be updated by hand once.
+
 ## Name and logo
 
 The app is called Smirk PDF (it began as "PDFool"). The internal package name and storage

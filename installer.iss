@@ -63,6 +63,8 @@ Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueNa
 
 [Run]
 Filename: "{app}\{#MyAppExe}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+; In-app updates run this installer with /VERYSILENT after the app has quit: start it again.
+Filename: "{app}\{#MyAppExe}"; Flags: nowait; Check: WizardSilent
 
 ; Settings and saved signatures live in %LOCALAPPDATA%\pdfool (NW.js data dir), not in {app},
 ; so uninstalling or updating never deletes them.

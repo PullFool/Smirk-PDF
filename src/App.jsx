@@ -4,6 +4,7 @@ import Viewer from './components/Viewer.jsx';
 import Thumbnails from './components/Thumbnails.jsx';
 import SearchBar from './components/SearchBar.jsx';
 import Welcome from './components/Welcome.jsx';
+import UpdateCard from './components/UpdateCard.jsx';
 import PasswordPrompt from './components/PasswordPrompt.jsx';
 import { DefaultAppDialog, ExtractDialog, UnsavedDialog } from './components/Dialogs.jsx';
 import AnnotBar from './components/AnnotBar.jsx';
@@ -777,6 +778,7 @@ export default function App() {
       {extracting && view && <ExtractDialog count={view.entries.length} initialRange={extracting.range}
         onExtract={extract} onCancel={() => setExtracting(null)} />}
       {tour && <Tour plan={tour} version={APP_VERSION} api={tourApi} onDone={endTour} />}
+      <UpdateCard version={APP_VERSION} guard={guard} hidden={!!tour} />
       {defaultAsk && !tour && <DefaultAppDialog onYes={() => answerDefault(true)} onNo={() => answerDefault(false)} />}
       {sigAsk && (
         <SignatureDialog onCancel={() => setSigAsk(false)}
