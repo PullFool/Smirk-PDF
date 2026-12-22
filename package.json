@@ -1,6 +1,6 @@
 {
   "name": "pdfool",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Smirk PDF - PDF reader and editor (desktop)",
   "private": true,
   "type": "module",
