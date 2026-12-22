@@ -127,7 +127,7 @@ export function createDirector(ui) {
       }
     },
 
-    /** A key press sent to an element (e.g. Ctrl+Enter to finish typing). */
+    /** A key press sent to an element (e.g. Enter to finish typing). */
     key(el, key, { ctrlKey = false } = {}) {
       el.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true, cancelable: true }));
     },

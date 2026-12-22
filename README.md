@@ -50,7 +50,7 @@ everything else still goes through pdf-lib.
 
 The pen button shows the annotation tools:
 
-- Text: click on the page and type (Enter for a new line, Ctrl+Enter or click away to finish)
+- Text: click on the page and type (Enter or click away to finish, Shift+Enter for a new line)
   in any font installed in Windows, with bold, italic and underline
 - Edit text: click a line that is already in the PDF and type new words, in the same size,
   colour and (as close as Windows has) font. A warning says so while you edit: the result

@@ -424,8 +424,8 @@ try {
   step('text: click on the page, type two lines, Ctrl+Enter');
   await click(tid('tool-text'));
   await drag([at(b, 0.1, 0.3)]);
-  await type(tid('text-editor'), `Draft${ENTER}second line`);
-  await keys(CTRL, ENTER);
+  await type(tid('text-editor'), `Draft\uE008${ENTER}\uE000second line`); // Shift+Enter: new line
+  await keys(ENTER); // Enter: done
   await until('text mark', async () => (await marks('text')) === 1);
   assert.equal(await js('return document.querySelectorAll(\'[data-page="1"] [data-annot="text"] text\').length'), 2, 'two lines');
   assert.equal(await count(tid('delete-annot')), 1, 'new text is selected');
@@ -535,7 +535,7 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   step('double-click the text to change it (₱ and ñ too)');
   await drag([[grab[0] + 60, grab[1]]], { double: true });
   await find(tid('text-editor'));
-  await type(tid('text-editor'), `${CTRL}a${NULL}Approved ₱500${ENTER}Niño`);
+  await type(tid('text-editor'), `${CTRL}a${NULL}Approved ₱500\uE008${ENTER}\uE000Niño`);
   await keys(CTRL, ENTER);
   await until('edited', () => js('return document.querySelector(\'[data-page="1"] [data-annot="text"]\').textContent === "Approved ₱500Niño"'));
 

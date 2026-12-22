@@ -191,7 +191,8 @@ function TextEditor({ annot, viewport, onCommit, onCancel }) {
       onKeyDown={(e) => {
         e.stopPropagation(); // typing must not trigger page shortcuts (Delete, Home…)
         if (e.key === 'Escape') { e.preventDefault(); finish(false); }
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(true); }
+        // Enter finishes (as people expect); Shift+Enter starts a new line.
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); finish(true); }
       }} />
   );
 }

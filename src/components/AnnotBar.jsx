@@ -89,7 +89,7 @@ export default function AnnotBar({ tool, setTool, style, setStyle, fonts, select
       <span className="grow" />
       <span className="muted hint">
         {tool === 'select' && (selectedType ? 'Drag to move. Double-click text to edit.' : 'Click a mark to select it.')}
-        {(tool === 'text' || tool === 'date') && 'Click where the text should go.'}
+        {(tool === 'text' || tool === 'date') && 'Click where the text should go. Enter to finish, Shift+Enter for a new line.'}
         {tool === 'signature' && 'Click where the signature should go.'}
         {tool === 'image' && 'Click where the picture should go.'}
         {tool === 'edittext' && 'Click a line of the page’s text to change it. The result may not match the original exactly.'}

@@ -21,11 +21,11 @@ async function annotTools(d, api) {
   await d.el(tid('annot-bar'));
 }
 
-/** Finishes typing in the text box (what Ctrl+Enter does). */
+/** Finishes typing in the text box (what Enter does). */
 async function finishText(d) {
   const ed = await d.el(tid('text-editor'));
   await d.wait(500);
-  d.key(ed, 'Enter', { ctrlKey: true });
+  d.key(ed, 'Enter');
   await d.until(() => !d.$(tid('text-editor')), 'text to be placed');
 }
 
