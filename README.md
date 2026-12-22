@@ -41,10 +41,11 @@ The pen button shows the annotation tools:
 
 - Text: click on the page and type (Enter for a new line, Ctrl+Enter or click away to finish)
   in any font installed in Windows, with bold, italic and underline
-- Edit text: click a line that is already in the PDF and type new words. The old line is
-  covered with the paper's colour and the new text uses the same size, colour and (as
-  close as Windows has) font. The old words are still in the file under the cover, so
-  copy-paste or search may still find them; this is not for hiding secrets
+- Edit text: click a line that is already in the PDF and type new words, in the same size,
+  colour and (as close as Windows has) font. A warning says so while you edit: the result
+  may not match the original exactly. On Save the old characters are taken out of the
+  page; where PDFool cannot do that safely (unusual fonts, text inside embedded forms) they
+  stay in the file under a cover in the paper's colour, so check before sharing secrets
 - Today's date, already typed in
 - Signature: draw one, or use a picture of one (the white paper can be made see-through);
   the last ten are remembered

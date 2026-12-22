@@ -263,6 +263,21 @@ input:focus { border-color: var(--accent); }
 .annot-layer.mode-edit { cursor: text; }
 .edit-hover { fill: rgb(224 83 61 / 0.12); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
 .annot-handle { pointer-events: all; cursor: nwse-resize; }
+.edit-warning {
+  position: absolute;
+  z-index: 6;
+  max-width: 340px;
+  transform: translateY(-100%);
+  padding: 7px 10px;
+  border: 1px solid #d4a017;
+  border-radius: 6px;
+  background: #fff6d6;
+  color: #4a3b00;
+  font: 12px/1.4 'Segoe UI', Arial, sans-serif;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  pointer-events: none; /* never steals the click or the typing focus */
+}
+.edit-warning.below { transform: none; }
 .text-editor {
   position: absolute;
   z-index: 5;

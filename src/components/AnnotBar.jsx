@@ -92,7 +92,7 @@ export default function AnnotBar({ tool, setTool, style, setStyle, fonts, select
         {(tool === 'text' || tool === 'date') && 'Click where the text should go.'}
         {tool === 'signature' && 'Click where the signature should go.'}
         {tool === 'image' && 'Click where the picture should go.'}
-        {tool === 'edittext' && 'Click a line of the page’s text to change it. (The old words stay in the file, under a cover.)'}
+        {tool === 'edittext' && 'Click a line of the page’s text to change it. The result may not match the original exactly.'}
         {tool === 'highlight' && 'Drag over what to highlight.'}
         {tool === 'ink' && 'Hold the mouse button and draw.'}
         {(tool === 'rect' || tool === 'arrow') && 'Drag on the page.'}

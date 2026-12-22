@@ -148,6 +148,24 @@ function Shape({ a, selected, hitWidth, onDown, onResizeDown, onDoubleClick }) {
   }
 }
 
+/**
+ * Shown while editing the page's own text: the result is a best match, not a perfect one,
+ * and the user should know that before saving. Sits above the line (below it near the top).
+ */
+function EditWarning({ annot, viewport }) {
+  const [left, top] = viewport.convertToViewportPoint(annot.x, annot.y);
+  const below = top < 70;
+  const lineHeight = annot.size * viewport.scale * TEXT_LINE;
+  return (
+    <div className={`edit-warning${below ? ' below' : ''}`} data-testid="edit-warning" role="status"
+      style={{ left: Math.max(4, left), top: below ? top + lineHeight + 6 : top - 6 }}>
+      <strong>Heads up:</strong> the new text may not match the original exactly (font, spacing or
+      position), and text PDFool cannot safely remove stays hidden under the cover. Check the page
+      before you save.
+    </div>
+  );
+}
+
 /** Typing a text annotation: a textarea laid over the page where the text will be. */
 function TextEditor({ annot, viewport, onCommit, onCancel }) {
   const ref = useRef(null);
@@ -362,6 +380,7 @@ export default function AnnotLayer({ entry, viewport, ann, pageText }) {
       </svg>
       {editing && <TextEditor key={editing.annot.id} annot={editing.annot} viewport={viewport}
         onCommit={(text) => ann.commitText(text)} onCancel={ann.cancelText} />}
+      {editing?.annot.cover && <EditWarning annot={editing.annot} viewport={viewport} />}
     </>
   );
 }

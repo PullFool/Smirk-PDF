@@ -524,13 +524,15 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   await keys('\uE00C');
   assert.equal(await count('.tool.active[data-testid="tool-select"]'), 1);
 
-  step('edit text: click a line of the page, change it; the old words are covered');
+  step('edit text: click a line, see the warning, change it; the old words are covered (and removed on save)');
   await click(tid('tool-edittext'));
   await drag([at(b, 0.2, 0.15), at(b, 0.21, 0.16)]); // pass over the line first: it is outlined
   await find(tid('edit-hover'));
   await drag([at(b, 0.15, 0.165)]);
   const oldLine = await until('editor', () => js('return document.querySelector(\'[data-testid="text-editor"]\')?.value'));
   assert.equal(oldLine, 'This sample has five pages.');
+  assert.match(await js('return document.querySelector(\'[data-testid="edit-warning"]\')?.textContent'), /may not match the original/);
+  await shot('12a-edit-warning');
   await type(tid('text-editor'), `${CTRL}a${NULL}This sample has six pages.`);
   await keys(CTRL, ENTER);
   await until('replaced', () => js(`return [...document.querySelectorAll('[data-page="1"] [data-annot="text"]')]
@@ -574,6 +576,7 @@ im.save(r'${join(FILES, 'sig.jpg')}', quality=90)`]);
   assert.ok(ops.includes(pdfjs.OPS.paintImageXObject), 'signature image drawn');
   assert.equal(await count('[data-page="1"] [data-annot]'), 9, 'marks still editable while the file is open');
   assert.ok(strs.includes('This sample has six pages.'), 'edited line saved');
+  assert.ok(!strs.some((s) => /five pages/.test(s)), `old words taken out of the file: ${JSON.stringify(strs)}`);
   assert.ok(readFileSync(join(FILES, 'annotated.pdf')).includes('/DCTDecode'), 'the photo stays JPEG');
   assert.ok(strs.includes('Bold Times'));
   const saved1 = (await saved('annotated.pdf')).getPage(0).node.Resources().lookup(PDFName.of('Font'));

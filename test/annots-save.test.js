@@ -158,9 +158,9 @@ test('edit text: the cover is drawn under the new words; deleting all words leav
   const fill = ops.indexOf(pdfjs.OPS.fill);
   const lastText = ops.lastIndexOf(pdfjs.OPS.showText);
   assert.ok(fill >= 0 && fill < lastText, 'cover painted before the new text');
+  assert.ok(!strs.some((t) => /Old/.test(t)), 'the old words are taken out of the page');
   const at = await textOnScreen(edited.page, edited.viewport, 'New words');
-  const old = await textOnScreen(edited.page, edited.viewport, 'Old words');
-  assert.ok(Math.abs(at.x - old.x) < 0.5 && Math.abs(at.y - old.y) < 0.5, 'same baseline as the old text');
+  assert.ok(Math.abs(at.x - 100) < 0.5 && Math.abs(at.y - (842 - 700)) < 0.5, 'same baseline as the old text');
 
   const deleted = await saveWith(page, [{ ...r, text: '' }]);
   const dops = (await deleted.page.getOperatorList()).fnArray;

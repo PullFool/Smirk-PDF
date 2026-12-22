@@ -5,6 +5,7 @@ import {
 import fontkit from '@pdf-lib/fontkit';
 import { embeddingRestricted } from './fonts.js';
 import { norm } from './pages.js';
+import { removeTextFromPage } from './redact.js';
 import { localToPdf, textLines, arrowHead, UNDERLINE_OFFSET, UNDERLINE_THICKNESS } from './annots.js';
 
 export const HIGHLIGHT_OPACITY = 0.35;
@@ -142,6 +143,13 @@ export function fontCanShow(bytes, text) {
 }
 
 async function drawAnnots(doc, page, annots, getFont) {
+  // "Edit text": take the old words out of the page where we safely can; the cover below
+  // still hides anything that had to stay.
+  const covers = annots.filter((a) => a.type === 'text' && a.cover).map((a) => {
+    const c = a.cover;
+    return [[c.x0, c.y0], [c.x1, c.y0], [c.x1, c.y1], [c.x0, c.y1]].map(([x, y]) => localToPdf(a, x, y));
+  });
+  if (covers.length) removeTextFromPage(page, covers);
   isolateExisting(page);
   for (const a of annots) {
     switch (a.type) {
